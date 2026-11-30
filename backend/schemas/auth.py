@@ -59,6 +59,10 @@ class LoginResponse(BaseModel):
         serialization_alias="phone",
         default=None
     )
+    status:Optional[str]=Field(
+        serialization_alias="status",
+        validation_alias="status"
+    )
     model_config = ConfigDict(
         from_attributes=True, # 允许使用对象来创建示例
         populate_by_name=True # 允许使用字段名或者别名进行输入

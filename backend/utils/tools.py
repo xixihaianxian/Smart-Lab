@@ -3,7 +3,7 @@ import jwt
 import os
 from . import load_logger
 import bcrypt
-from typing import Union,Dict,Any
+from typing import Union,Dict,Any,Optional
 from pydantic import BaseModel
 from datetime import datetime,timedelta,timezone
 from dotenv import load_dotenv
@@ -38,14 +38,23 @@ def load_yaml(path:Union[str,os.PathLike[str]]):
         raise FileNotFoundError(f"{path} not found!") from None
 
 # 结构化response
-def serialization_response(status:int,message:str,data:Union[Dict,BaseModel]):
+def serialization_response(status:int,message:str,data:Union[Dict,BaseModel],token:Optional[str]=None):
     if hasattr(data,"model_dump"):
         data=data.model_dump(by_alias=True)
-    return {
-        "status":status,
-        "message":message,
-        "data":data
-    }
+    # 判断是否配置token
+    if token is None:
+        return {
+            "status":status,
+            "message":message,
+            "data":data
+        }
+    else:
+        return {
+            "status":status,
+            "message":message,
+            "token":token,
+            "data":data
+        }
 
 # 创建jwt token
 def create_access_token(user_id:int)->str:
@@ -62,7 +71,7 @@ def create_access_token(user_id:int)->str:
     expire=expire.timestamp()
     payload={
         "user_id":user_id,
-        "expire":expire
+        "exp":expire
     }
     jwt_token=jwt.encode(
         payload=payload,

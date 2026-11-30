@@ -32,3 +32,16 @@ async def login_auth(response:auth.LoginRequest,database:AsyncSession):
         # 密码错误返回None
         else:
             return None
+
+# 根据user_id获取user信息
+async def user_by_id(user_id:int,database:AsyncSession):
+    stmt=select(
+        Users
+    ).where(
+        Users.id==user_id
+    )
+    result=await database.execute(
+        statement=stmt
+    )
+    user=result.scalar_one_or_none()
+    return user

@@ -16,11 +16,17 @@ async def login(response:auth.LoginRequest,database:AsyncSession=Depends(databas
     # 验证失败
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,detail="Incorrect email or password")
-    # 登录成功
+    # 验证成功
     else:
+        # 判断账号是否被禁用
+        if user.status=="0":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,detail="The user has been banned")
         login_response=auth.LoginResponse.model_validate(user)
+        # token创建
+        token=tools.create_access_token(user_id=user.id)
         return tools.serialization_response(
             status=status.HTTP_200_OK,
             message="success",
+            token=token,
             data=login_response
         )
