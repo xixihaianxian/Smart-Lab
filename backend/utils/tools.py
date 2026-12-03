@@ -90,7 +90,7 @@ def decode_access_token(token:str)->dict:
     result=jwt.decode(
         jwt=token,
         key=jwt_secret_key,
-        algorithms=jwt_algorithm
+        algorithms=[jwt_algorithm]
     )
     return result
 

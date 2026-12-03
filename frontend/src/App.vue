@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import logoUrl from '@/assets/icons/logo.svg'
+import { username } from '@/auth/session'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowRight,
@@ -70,7 +71,7 @@ function navigate(path) {
         <span class="topbar-divider"></span>
         <router-link to="/login" class="account-link" aria-label="前往登录页面">
           <span class="user-avatar" aria-hidden="true">S</span>
-          <span class="user-name">你好，访客</span>
+          <span class="user-name">你好，{{ username || '访客' }}</span>
         </router-link>
       </div>
     </header>

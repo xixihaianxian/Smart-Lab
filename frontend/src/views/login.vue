@@ -1,23 +1,54 @@
 <script setup>
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight, Calendar, Lock, User } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import logoUrl from '@/assets/icons/logo.svg'
+import { saveLogin } from '@/auth/session'
 
+const router = useRouter()
 const formRef = ref()
-const form = ref({ username: '', password: '' })
+const submitting = ref(false)
+const form = ref({ email: '', password: '' })
 const rules = {
-  username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
+  email: [
+    { required: true, message: '请输入邮箱', trigger: 'blur' },
+    { type: 'email', message: '请输入有效的邮箱地址', trigger: ['blur', 'change'] },
+  ],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 }
 
 async function handleLogin() {
-  if (!formRef.value) return
+  if (!formRef.value || submitting.value) return
+
   try {
     await formRef.value.validate()
-    ElMessage.info('登录功能尚未接入认证服务，请联系管理员配置登录接口。')
   } catch {
-    // Element Plus has displayed the field-level validation errors.
+    return // Element Plus displays field-level validation errors.
+  }
+
+  submitting.value = true
+  try {
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: form.value.email, passWord: form.value.password }),
+    })
+    const result = await response.json().catch(() => null)
+
+    if (!response.ok || result?.status !== 200 || !result?.token) {
+      if (response.status === 401) throw new Error('邮箱或密码错误')
+      if (response.status === 403) throw new Error('该账户已被禁用')
+      throw new Error(result?.detail || result?.message || '登录失败，请稍后重试')
+    }
+
+    saveLogin(result.token, result.data?.userName || result.data?.username || '')
+    ElMessage.success('登录成功')
+    await router.push('/')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '网络异常，请稍后重试')
+  } finally {
+    submitting.value = false
   }
 }
 </script>
@@ -56,8 +87,8 @@ async function handleLogin() {
         <p class="form-description">继续你的实验室探索之旅。</p>
 
         <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="login-form" @submit.prevent="handleLogin">
-          <el-form-item label="账号" prop="username">
-            <el-input v-model.trim="form.username" autocomplete="username" placeholder="请输入账号" size="large" clearable>
+          <el-form-item label="邮箱" prop="email">
+            <el-input v-model.trim="form.email" type="email" autocomplete="email" placeholder="请输入邮箱" size="large" clearable>
               <template #prefix><el-icon><User /></el-icon></template>
             </el-input>
           </el-form-item>
@@ -66,7 +97,7 @@ async function handleLogin() {
               <template #prefix><el-icon><Lock /></el-icon></template>
             </el-input>
           </el-form-item>
-          <el-button class="login-submit" native-type="submit" size="large">登录 <el-icon><ArrowRight /></el-icon></el-button>
+          <el-button class="login-submit" native-type="submit" size="large" :loading="submitting" :disabled="submitting">登录 <el-icon><ArrowRight /></el-icon></el-button>
         </el-form>
         <p class="login-hint">还没有账户？<router-link to="/register">立即注册</router-link></p>
       </div>
