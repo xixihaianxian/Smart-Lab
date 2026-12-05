@@ -27,16 +27,22 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: () => import('../views/login.vue'),
-      meta: { title: '登录' },
+      meta: { title: '登录', public: true },
     },
     {
       path: '/register',
       name: 'register',
       component: () => import('../views/register.vue'),
-      meta: { title: '注册' },
+      meta: { title: '注册', public: true },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
+})
+
+router.beforeEach((to) => {
+  if (!to.meta.public && !localStorage.getItem('token')) {
+    return { name: 'login' }
+  }
 })
 
 export default router

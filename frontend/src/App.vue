@@ -17,6 +17,7 @@ import {
 const route = useRoute()
 const router = useRouter()
 const mobileMenuOpen = ref(false)
+const avatarInitial = computed(() => username.value.trim().charAt(0).toLocaleUpperCase() || '访')
 const today = computed(() =>
   new Intl.DateTimeFormat('zh-CN', {
     month: 'long',
@@ -69,10 +70,10 @@ function navigate(path) {
       <div class="topbar-right">
         <span class="today"><el-icon><Sunny /></el-icon>{{ today }}</span>
         <span class="topbar-divider"></span>
-        <router-link to="/login" class="account-link" aria-label="前往登录页面">
-          <span class="user-avatar" aria-hidden="true">S</span>
+        <div class="account-link">
+          <span class="user-avatar" aria-hidden="true">{{ avatarInitial }}</span>
           <span class="user-name">你好，{{ username || '访客' }}</span>
-        </router-link>
+        </div>
       </div>
     </header>
 

@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight, Calendar, Lock, User } from '@element-plus/icons-vue'
+import { ArrowRight, Calendar, Lock, User } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import logoUrl from '@/assets/icons/logo.svg'
 import { saveLogin } from '@/auth/session'
@@ -79,7 +79,6 @@ async function handleLogin() {
     </section>
 
     <main class="login-main">
-      <router-link class="back-link" to="/"><el-icon><ArrowLeft /></el-icon> 返回首页</router-link>
       <div class="login-form-wrap">
         <div class="mobile-login-brand"><img :src="logoUrl" alt="" width="40" height="40" /> Smart<span>Lab</span></div>
         <div class="form-eyebrow">WELCOME BACK <span>—</span> 欢迎回来</div>
@@ -116,7 +115,7 @@ async function handleLogin() {
 .story-content h1 { margin: 26px 0 17px; font-size: clamp(34px, 3.3vw, 52px); font-weight: 750; letter-spacing: -1.2px; line-height: 1.4; }.story-content h1 span { color: #b6e5bd; font-weight: inherit; }.story-content > p { margin: 0; color: #d2e9d7; font-size: 13px; line-height: 1.9; }
 .story-art { position: relative; width: min(100%, 460px); height: clamp(175px, 25vh, 250px); margin-top: 45px; }.story-orbit { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-22deg); border: 1px solid #d6f0d64d; border-radius: 45%; }.orbit-a { width: 92%; height: 93%; }.orbit-b { width: 70%; height: 72%; }.orbit-c { width: 48%; height: 50%; }.story-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-10deg); display: grid; place-items: center; width: 115px; height: 115px; border-radius: 28px; color: #28694b; background: linear-gradient(145deg, #d6f2d7, #7dbd94); box-shadow: 12px 22px 35px #16483288, inset 4px 5px 13px #ffffff90; }.story-center .el-icon { transform: rotate(10deg); }.story-spark { position: absolute; color: #c5e8c7; }.spark-a { top: 2%; left: 17%; font-size: 24px; }.spark-b { right: 8%; bottom: 12%; font-size: 20px; }
 .story-footer { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 12px; color: #a8d1b4; font-size: 10px; letter-spacing: 1px; }
-.login-main { min-width: 0; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; padding: 42px clamp(30px, 5vw, 80px) 32px; }.back-link { display: inline-flex; align-items: center; align-self: flex-end; gap: 7px; color: #86978a; text-decoration: none; font-size: 12px; transition: color .2s; }.back-link:hover { color: #287a51; }
+.login-main { min-width: 0; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; padding: 42px clamp(30px, 5vw, 80px) 32px; }
 .login-form-wrap { width: 100%; max-width: 390px; margin: auto; padding: 50px 0; }.mobile-login-brand { display: none; }.form-eyebrow { color: #4f9a6c; font-size: 10px; font-weight: 700; letter-spacing: 2px; }.form-eyebrow span { margin: 0 5px; color: #b3c7b7; }.login-form-wrap h2 { margin: 15px 0 9px; color: #263e32; font-size: clamp(29px, 3vw, 39px); line-height: 1.35; font-weight: 750; letter-spacing: -.8px; }.form-description { margin: 0 0 42px; color: #94a498; font-size: 13px; }
 .login-form :deep(.el-form-item) { margin-bottom: 25px; }.login-form :deep(.el-form-item__label) { margin-bottom: 7px; color: #3a5543; font-size: 13px; font-weight: 650; }.login-form :deep(.el-input__wrapper) { min-height: 50px; padding: 0 15px; border-radius: 9px; box-shadow: 0 0 0 1px #e2ebe3 inset; }.login-form :deep(.el-input__wrapper:hover) { box-shadow: 0 0 0 1px #91bba0 inset; }.login-form :deep(.el-input.is-focus .el-input__wrapper) { box-shadow: 0 0 0 1px #46966a inset; }.login-form :deep(.el-input__prefix) { color: #87a592; }.login-form :deep(.el-input__inner) { font-size: 13px; }
 .login-submit.el-button { width: 100%; min-height: 50px; margin-top: 11px; display: flex; align-items: center; gap: 11px; border: 0; border-radius: 9px; background: #2b7854; color: #fff; font-size: 14px; font-weight: 700; transition: background .2s, transform .2s; }.login-submit.el-button:hover { background: #236647; transform: translateY(-1px); }.login-hint { margin: 24px 0 0; color: #a2afa5; font-size: 11px; line-height: 1.8; text-align: center; }.login-bottom { color: #b1bdb3; font-size: 11px; text-align: center; }
