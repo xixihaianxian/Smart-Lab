@@ -24,6 +24,7 @@ class Users(base.BaseModel,base.TimeModel):
     )
     role:Mapped[str]=mapped_column(
         String(50),
+        default="student"
     )
     phone:Mapped[str]=mapped_column(
         String(50),

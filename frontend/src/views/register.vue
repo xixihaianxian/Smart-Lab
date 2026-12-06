@@ -1,10 +1,13 @@
 <script setup>
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ArrowRight, Calendar, Lock, Message, User } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import logoUrl from '@/assets/icons/logo.svg'
 
+const router = useRouter()
 const formRef = ref()
+const submitting = ref(false)
 const form = ref({ username: '', email: '', password: '', confirmPassword: '' })
 const validateConfirmPassword = (_rule, value, callback) => {
   if (!value) callback(new Error('请再次输入密码'))
@@ -25,12 +28,42 @@ const rules = {
 }
 
 async function handleRegister() {
-  if (!formRef.value) return
+  if (!formRef.value || submitting.value) return
+
   try {
     await formRef.value.validate()
-    ElMessage.info('注册功能尚未接入服务，请联系管理员配置注册接口。')
   } catch {
-    // Element Plus displays validation errors beside the fields.
+    return // Element Plus displays validation errors beside the fields.
+  }
+
+  submitting.value = true
+  try {
+    const response = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userName: form.value.username,
+        email: form.value.email,
+        passWord: form.value.password,
+      }),
+    })
+    const result = await response.json().catch(() => null)
+
+    if (!response.ok || result?.status !== 200) {
+      if (response.status === 400 && result?.detail === 'Email already registered') {
+        ElMessage.error('该邮箱已注册，请直接登录')
+      } else {
+        ElMessage.error(typeof result?.detail === 'string' ? result.detail : '注册失败，请稍后重试')
+      }
+      return
+    }
+
+    ElMessage.success('注册成功，请登录')
+    await router.push('/login')
+  } catch {
+    ElMessage.error('网络异常，请稍后重试')
+  } finally {
+    submitting.value = false
   }
 }
 </script>
@@ -86,7 +119,7 @@ async function handleRegister() {
               <template #prefix><el-icon><Lock /></el-icon></template>
             </el-input>
           </el-form-item>
-          <el-button class="register-submit" native-type="submit" size="large">创建账户 <el-icon><ArrowRight /></el-icon></el-button>
+          <el-button class="register-submit" native-type="submit" size="large" :loading="submitting" :disabled="submitting">创建账户 <el-icon><ArrowRight /></el-icon></el-button>
         </el-form>
         <p class="register-hint">已有账户？<router-link to="/login">返回登录</router-link></p>
       </div>

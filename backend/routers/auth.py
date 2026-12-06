@@ -10,6 +10,7 @@ router =APIRouter(
     tags=["Auth"]
 )
 
+# 登录接口
 @router.post(path="/login")
 async def login(response:auth.LoginRequest,database:AsyncSession=Depends(database_connection.get_db)):
     user=await authenticate.login_auth(response=response,database=database)
@@ -30,3 +31,13 @@ async def login(response:auth.LoginRequest,database:AsyncSession=Depends(databas
             token=token,
             data=login_response
         )
+
+# 注册接口
+@router.post(path="/register")
+async def register(response:auth.RegisterRequest,database:AsyncSession=Depends(database_connection.get_db)):
+    user=await authenticate.register_user(response=response,database=database)
+    return tools.serialization_response(
+        status=status.HTTP_200_OK,
+        message="success",
+        data=user
+    )

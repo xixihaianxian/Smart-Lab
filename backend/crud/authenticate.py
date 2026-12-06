@@ -4,6 +4,8 @@ from schemas import auth
 from entity.user import Users
 from typing import Union,Any
 from utils import tools
+from fastapi import HTTPException,status
+from typing import Dict
 
 async def login_auth(response:auth.LoginRequest,database:AsyncSession):
     # 获取登录时的用户姓名或者密码
@@ -45,3 +47,46 @@ async def user_by_id(user_id:int,database:AsyncSession):
     )
     user=result.scalar_one_or_none()
     return user
+
+# 插入数据
+async def register_user(response:auth.RegisterRequest,database:AsyncSession)->Dict[str, str]:
+    """插入用户数据，注册"""
+    email=response.email
+    stmt=select(
+        Users.username,
+        Users.role
+    ).where(
+        Users.email==email
+    )
+    result=await database.execute(statement=stmt)
+    user=result.first()
+    # 判断用户是否存在
+    if user is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email already registered",
+        )
+    else:
+        # 密码加密
+        password=tools.hash_password(response.password)
+        new_user=Users(
+            username=response.username,
+            email=response.email,
+            password=password
+        )
+        # 数据插入
+        database.add(new_user)
+        try:
+            # 用户注册成功
+            await database.commit()
+            await database.flush()
+            return {
+                "username":new_user.username
+            }
+        except:
+            # 插入数据失败
+            await database.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="server abnormal"
+            )
