@@ -8,7 +8,10 @@ project_root=Path(__file__).parent.parent.resolve()
 if str(project_root) not in sys.path:
     sys.path.append(str(project_root))
 
-from routers import auth
+from routers import auth,upload
+
+# 当前位置
+pwd=Path(__file__)
 
 app=FastAPI()
 
@@ -24,4 +27,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# 定位静态文件存放位置
+backend_dir=pwd.parent.parent
+static_dir=backend_dir/"static"
+# 创建static
+static_dir.mkdir(parents=True,exist_ok=True)
+app.mount(
+    path="/static",
+    app=StaticFiles(directory=static_dir),
+    name="static"
+)
+
+# 注册路由
 app.include_router(router=auth.router)
+app.include_router(router=upload.router)

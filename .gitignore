@@ -2,3 +2,4 @@ backend/.env
 backend/config/*
 backend/script/*
 backend/logs/*
+backend/static/upload/*

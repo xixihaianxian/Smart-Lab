@@ -7,6 +7,9 @@ from utils import tools
 from fastapi import HTTPException,status
 from typing import Dict
 
+#日志设置
+logger=tools.load_logger.logger_bar()
+
 async def login_auth(response:auth.LoginRequest,database:AsyncSession):
     # 获取登录时的用户姓名或者密码
     password=response.password
@@ -80,12 +83,15 @@ async def register_user(response:auth.RegisterRequest,database:AsyncSession)->Di
             # 用户注册成功
             await database.commit()
             await database.flush()
+            logger.debug(f"user register success")
             return {
                 "username":new_user.username
             }
-        except:
+        except Exception as error:
             # 插入数据失败
             await database.rollback()
+            # 错误日志
+            logger.debug(f"user register fail, {error}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="server abnormal"
