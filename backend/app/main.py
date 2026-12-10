@@ -28,8 +28,8 @@ app.add_middleware(
 )
 
 # 定位静态文件存放位置
-backend_dir=pwd.parent.parent
-static_dir=backend_dir/"static"
+root=pwd.parent.parent
+static_dir=root/"static"
 # 创建static
 static_dir.mkdir(parents=True,exist_ok=True)
 app.mount(

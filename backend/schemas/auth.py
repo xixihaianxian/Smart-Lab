@@ -67,3 +67,25 @@ class LoginResponse(BaseModel):
         from_attributes=True, # 允许使用对象来创建示例
         populate_by_name=True # 允许使用字段名或者别名进行输入
     )
+
+class UserUpdateRequest(BaseModel):
+    username:Optional[str]=Field(
+        serialization_alias="userName",
+        validation_alias="userName",
+    )
+    email:Optional[str]=Field(
+        validation_alias="email",
+        serialization_alias="email",
+    )
+    phone:Optional[str]=Field(
+        validation_alias="phone",
+        serialization_alias="phone",
+    )
+    avatar:Optional[str]=Field(
+        validation_alias="avatar",
+        serialization_alias="avatar",
+    )
+    model_config = ConfigDict(
+        populate_by_name=True,
+        from_attributes=True
+    )

@@ -10,7 +10,7 @@ from entity import user as u
 oauth2_schema=OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 # 判断token是否合法
-async def token2user(token=Depends(oauth2_schema),db:AsyncSession=Depends(database_connection.get_db))->u.Users:
+async def token2user(token=Depends(oauth2_schema),db:AsyncSession=Depends(database_connection.get_db)):
     """
     判断token是否合法
 
@@ -50,5 +50,5 @@ async def token2user(token=Depends(oauth2_schema),db:AsyncSession=Depends(databa
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User disabled",
         )
-    # 所用判断都痛过
+    # 所用判断通过
     return user

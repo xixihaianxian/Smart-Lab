@@ -4,6 +4,7 @@ from utils import tools
 from pathlib import Path
 from dotenv import load_dotenv
 import secrets
+from schemas import upload
 
 root=Path("__file__").parent.parent
 
@@ -13,9 +14,8 @@ router=APIRouter(
     prefix="/api/upload",
     tags=["manage"]
 )
-
-@router.post("/image")
-async def upload_image(file:UploadFile=File(...)):
+@router.post("/file")
+async def upload_file(file:UploadFile=File(...)):
     """
     上传图片接口
     """
@@ -29,24 +29,49 @@ async def upload_image(file:UploadFile=File(...)):
     # 获取后缀
     suffix=os.path.splitext(origin_name)[1].lower()
     # 获取配置
-    config_path=root.joinpath("config","cconfig.yaml")
+    config_path=root.joinpath("config","config.yaml")
     config=tools.load_yaml(path=config_path)
     allow_extensions=config["allow_extensions"]
     image_extensions=allow_extensions["image"]
+    document_extensions=allow_extensions["document"]
     # 判断配置是否符合要求
-    if suffix not in image_extensions:
+    if suffix not in image_extensions+document_extensions:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"not support image type {suffix}"
         )
-    # 文件大小的检验
-    image_size=file.size
-    max_image_file=config["MAX_IMAGE_FILE"]
-    if image_size > max_image_file:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"image size limit {max_image_file}"
-        )
+    # 图片大小的检验
+    if suffix in image_extensions:
+        image_size=file.size
+        max_image_file=int(os.environ["MAX_IMAGE_SIZE"])*1024*1024
+        if image_size > max_image_file:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"image size limit {max_image_file}"
+            )
+    # 文档大小验证
+    if suffix in document_extensions:
+        document_size=file.size
+        max_document_size=int(os.environ["MAX_FILE_SIZE"])*1024*1024
+        if document_size > max_document_size:
+            return HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"document size limit {max_document_size}"
+            )
     # 设置唯一的文件名称
     name=secrets.token_hex(nbytes=4)
     name=name+suffix
+    file_path=root.joinpath(os.environ["UPLOAD_DIR"],name)
+    # 保存
+    with open(file_path,"wb") as f:
+        for chunk in file.file:
+            f.write(chunk)
+    return tools.serialization_response(
+        status=status.HTTP_200_OK,
+        message="success",
+        data=upload.FileResponse(
+            origin_name=origin_name,
+            size=file.size,
+            file_path=str(file_path), #TODO 之后需要清除
+        )
+    )

@@ -38,17 +38,19 @@ async def login_auth(response:auth.LoginRequest,database:AsyncSession):
         else:
             return None
 
-# 根据user_id获取user信息
+# 根据user_id获取user信息（仅仅获取email，username，status三个信息）
 async def user_by_id(user_id:int,database:AsyncSession):
     stmt=select(
-        Users
+        Users.email,
+        Users.username,
+        Users.status,
     ).where(
         Users.id==user_id
     )
     result=await database.execute(
         statement=stmt
     )
-    user=result.scalar_one_or_none()
+    user=result.first()
     return user
 
 # 插入数据
