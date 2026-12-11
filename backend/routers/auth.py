@@ -1,9 +1,11 @@
 from fastapi import APIRouter,Depends,status
 from fastapi import HTTPException
 from schemas import auth
-from utils import database_connection,tools
+from utils import database_connection,tools,token_validation
 from sqlalchemy.ext.asyncio import AsyncSession
 from crud import authenticate
+from sqlalchemy.engine import Row
+from typing import Any
 
 router =APIRouter(
     prefix="/api/auth",
@@ -41,3 +43,25 @@ async def register(response:auth.RegisterRequest,database:AsyncSession=Depends(d
         message="success",
         data=user
     )
+
+@router.get(path="/user")
+async def fetch_user_info(user:Row[Any]=Depends(token_validation.token2user),database:AsyncSession=Depends(database_connection.get_db)):
+    """
+    Args:
+        user:用户基本信息
+        database:数据库对象
+    """
+    user_info=await authenticate.email_by_user(user=user,database=database)
+    # 一般不会出现这种情况，因为之前已经验证过了，这里写出来只是为了逻辑通畅
+    if user_info is None:
+        raise HTTPException(
+            status_code=status.HTTPP_500_INTERNAL_SERVER_ERROR,
+            detail="Server error",
+        )
+    else:
+        user=auth.LoginResponse.model_validate(user_info)
+        return tools.serialization_response(
+            status=status.HTTP_200_OK,
+            message="success",
+            data=user
+        )

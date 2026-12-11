@@ -63,6 +63,10 @@ class LoginResponse(BaseModel):
         serialization_alias="status",
         validation_alias="status"
     )
+    avatar:Optional[str]=Field(
+        validation_alias="avatar",
+        serialization_alias="avatar",
+    )
     model_config = ConfigDict(
         from_attributes=True, # 允许使用对象来创建示例
         populate_by_name=True # 允许使用字段名或者别名进行输入
@@ -72,18 +76,22 @@ class UserUpdateRequest(BaseModel):
     username:Optional[str]=Field(
         serialization_alias="userName",
         validation_alias="userName",
+        default=None,
     )
     email:Optional[str]=Field(
         validation_alias="email",
         serialization_alias="email",
+        default=None,
     )
     phone:Optional[str]=Field(
         validation_alias="phone",
         serialization_alias="phone",
+        default=None,
     )
     avatar:Optional[str]=Field(
         validation_alias="avatar",
         serialization_alias="avatar",
+        default=None,
     )
     model_config = ConfigDict(
         populate_by_name=True,

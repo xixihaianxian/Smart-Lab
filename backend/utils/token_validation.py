@@ -5,12 +5,13 @@ from . import database_connection
 from . import tools
 import jwt
 from crud import authenticate
-from entity import user as u
+from sqlalchemy.engine import Row
+from typing import Any
 
 oauth2_schema=OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 # 判断token是否合法
-async def token2user(token=Depends(oauth2_schema),db:AsyncSession=Depends(database_connection.get_db)):
+async def token2user(token=Depends(oauth2_schema),db:AsyncSession=Depends(database_connection.get_db))->Row[Any]:
     """
     判断token是否合法
 

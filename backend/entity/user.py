@@ -31,7 +31,7 @@ class Users(base.BaseModel,base.TimeModel):
         unique=True,
     )
     avatar:Mapped[str]=mapped_column(
-        String(50),
+        String(255),
     )
     status:Mapped[int]=mapped_column(
         String(1),

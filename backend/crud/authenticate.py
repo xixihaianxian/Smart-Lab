@@ -1,4 +1,5 @@
 from sqlalchemy import update,select,text,and_
+from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 from schemas import auth
 from entity.user import Users
@@ -98,3 +99,15 @@ async def register_user(response:auth.RegisterRequest,database:AsyncSession)->Di
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="server abnormal"
             )
+
+# 根据email获取用户信息
+async def email_by_user(user:Row[Any],database:AsyncSession):
+    email=user.email
+    stmt=select(
+        Users
+    ).where(
+        Users.email==email
+    )
+    result=await database.execute(statement=stmt)
+    user=result.scalar_one_or_none()
+    return user
