@@ -42,7 +42,7 @@ async function handleLogin() {
       throw new Error(result?.detail || result?.message || '登录失败，请稍后重试')
     }
 
-    saveLogin(result.token, result.data?.userName || result.data?.username || '')
+    saveLogin(result.token, result.data?.userName || result.data?.username || '', result.data?.avatar, result.data?.email, result.data?.phone)
     ElMessage.success('登录成功')
     await router.push('/')
   } catch (error) {

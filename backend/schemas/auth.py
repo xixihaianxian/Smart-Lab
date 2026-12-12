@@ -1,5 +1,6 @@
 from pydantic import BaseModel,Field,ConfigDict
 from typing import Optional
+from fastapi import UploadFile
 
 class LoginRequest(BaseModel):
     # username:str=Field(
@@ -73,6 +74,27 @@ class LoginResponse(BaseModel):
     )
 
 class UserUpdateRequest(BaseModel):
+    username:Optional[str]=Field(
+        serialization_alias="userName",
+        validation_alias="userName",
+        default=None,
+    )
+    email:Optional[str]=Field(
+        validation_alias="email",
+        serialization_alias="email",
+        default=None,
+    )
+    phone:Optional[str]=Field(
+        validation_alias="phone",
+        serialization_alias="phone",
+        default=None,
+    )
+    model_config = ConfigDict(
+        populate_by_name=True,
+        from_attributes=True
+    )
+
+class UserUpdateResponse(BaseModel):
     username:Optional[str]=Field(
         serialization_alias="userName",
         validation_alias="userName",

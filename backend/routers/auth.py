@@ -1,11 +1,11 @@
-from fastapi import APIRouter,Depends,status
+from fastapi import APIRouter,Depends,status,File,UploadFile
 from fastapi import HTTPException
 from schemas import auth
 from utils import database_connection,tools,token_validation
 from sqlalchemy.ext.asyncio import AsyncSession
 from crud import authenticate
 from sqlalchemy.engine import Row
-from typing import Any
+from typing import Any,Optional,Dict
 
 router =APIRouter(
     prefix="/api/auth",
@@ -44,6 +44,7 @@ async def register(response:auth.RegisterRequest,database:AsyncSession=Depends(d
         data=user
     )
 
+# 获取用户基本信息
 @router.get(path="/user")
 async def fetch_user_info(user:Row[Any]=Depends(token_validation.token2user),database:AsyncSession=Depends(database_connection.get_db)):
     """
@@ -65,3 +66,31 @@ async def fetch_user_info(user:Row[Any]=Depends(token_validation.token2user),dat
             message="success",
             data=user
         )
+
+# 更新用户基本信息
+@router.put(path="/update/user/info")
+async def update_user_info(
+        update: auth.UserUpdateRequest,
+        avatar: Optional[Dict[str,Any]]=None,
+        database: AsyncSession = Depends(database_connection.get_db),
+        user: Row[Any] = Depends(token_validation.token2user)
+):
+    """
+    Args:
+        update:需要跟新的信息
+        avatar:头像数据
+        database:数据库
+        user:当前用户基本信息
+    """
+    result=await authenticate.update_user(
+        user=user,
+        update_info=update,
+        avatar=avatar,
+        database=database
+    )
+    response=auth.UserUpdateResponse.model_validate(result)
+    return tools.serialization_response(
+        status=status.HTTP_200_OK,
+        message="success",
+        data=response
+    )

@@ -5,6 +5,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 import secrets
 from schemas import upload
+from typing import Optional
 
 root=Path("__file__").parent.parent
 
@@ -61,7 +62,7 @@ async def upload_file(file:UploadFile=File(...)):
     # 设置唯一的文件名称
     name=secrets.token_hex(nbytes=4)
     name=name+suffix
-    file_path=root.joinpath(os.environ["UPLOAD_DIR"],name)
+    file_path=root.joinpath(os.environ["UPLOAD_DIR"],name).as_posix()
     # 保存
     with open(file_path,"wb") as f:
         for chunk in file.file:
@@ -72,6 +73,6 @@ async def upload_file(file:UploadFile=File(...)):
         data=upload.FileResponse(
             origin_name=origin_name,
             size=file.size,
-            file_path=str(file_path), #TODO 之后需要清除
+            file_path="/"+str(file_path),
         )
     )

@@ -3,10 +3,12 @@ from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 from schemas import auth
 from entity.user import Users
-from typing import Union,Any
+from typing import Union,Any,Optional
 from utils import tools
 from fastapi import HTTPException,status
 from typing import Dict
+from fastapi import UploadFile,File
+from schemas import auth
 
 #日志设置
 logger=tools.load_logger.logger_bar()
@@ -111,3 +113,56 @@ async def email_by_user(user:Row[Any],database:AsyncSession):
     result=await database.execute(statement=stmt)
     user=result.scalar_one_or_none()
     return user
+
+# 更新用户信息
+async def update_user(
+        user:Row[Any],
+        database:AsyncSession,
+        update_info:auth.UserUpdateRequest,
+        avatar:Optional[Dict[str,Any]],
+)->Dict[str, Any]:
+    """
+    Args:
+        user: 用户的基本信息
+        database: 数据库信息
+        update_info: 需要更新的用户信息
+        avatar: 更新之后的头像数据
+    """
+    origin_email=user.email
+    update_info=update_info.model_dump(
+        exclude_none=True,
+        exclude_unset=True
+    )
+    # 判断avatar是否更新
+    if avatar is None:
+        pass
+    else:
+        file_name=avatar["data"]["file_path"]
+        update_info["avatar"]=file_name
+    stmt = update(
+        Users
+    ).where(
+        Users.email == origin_email
+    ).values(
+        **update_info
+    )
+    result=await database.execute(
+        statement=stmt
+    )
+    # 数据没有任何更新
+    if result.rowcount == 0:
+        logger.debug(f"user date not update")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="date not update",
+        )
+    try:
+        await database.commit()
+        return update_info
+    except Exception as error:
+        logger.debug(f"update user fail, {error}")
+        await database.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="update user fail",
+        )
