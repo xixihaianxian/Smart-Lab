@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import logoUrl from '@/assets/icons/logo.svg'
 import { avatar, username, email, phone, updateProfile, clearLogin } from '@/auth/session'
 import { ElMessage } from 'element-plus'
@@ -29,6 +29,25 @@ const profileSaving = ref(false)
 const avatarFile = ref(null)
 const avatarInputRef = ref()
 const avatarPreviewUrl = ref('')
+const cropOpen = ref(false)
+const cropLoading = ref(false)
+const cropSourceUrl = ref('')
+const cropImage = shallowRef(null)
+const cropViewportRef = ref(null)
+const cropZoom = ref(1)
+const cropOffset = ref({ x: 0, y: 0 })
+const cropDrag = ref(null)
+const cropScale = computed(() => {
+  if (!cropImage.value || !cropViewportRef.value) return 1
+  const size = cropViewportRef.value.clientWidth
+  return Math.max(size / cropImage.value.naturalWidth, size / cropImage.value.naturalHeight) * cropZoom.value
+})
+const cropImageStyle = computed(() => ({
+  width: `${(cropImage.value?.naturalWidth || 0) * cropScale.value}px`,
+  height: `${(cropImage.value?.naturalHeight || 0) * cropScale.value}px`,
+  left: `calc(50% + ${cropOffset.value.x}px)`,
+  top: `calc(50% + ${cropOffset.value.y}px)`,
+}))
 const settingsOpen = ref(false)
 const showDate = ref(localStorage.getItem('showDate') !== 'false')
 const profileForm = ref({ username: '', email: '', phone: '', avatar: '' })
@@ -43,28 +62,142 @@ function clearAvatarSelection() {
   if (avatarInputRef.value) avatarInputRef.value.value = ''
 }
 
-watch(profileOpen, (open) => {
-  if (!open) clearAvatarSelection()
+function closeCrop() {
+  cropOpen.value = false
+  cropDrag.value = null
+  cropImage.value = null
+  if (cropSourceUrl.value) URL.revokeObjectURL(cropSourceUrl.value)
+  cropSourceUrl.value = ''
+}
+
+watch(cropOpen, (open) => {
+  if (!open && cropSourceUrl.value) closeCrop()
 })
 
-function selectAvatar(event) {
+watch(profileOpen, (open) => {
+  if (!open) {
+    closeCrop()
+    clearAvatarSelection()
+  }
+})
+
+function clampCropOffset() {
+  if (!cropImage.value || !cropViewportRef.value) return
+  const size = cropViewportRef.value.clientWidth
+  const maxX = Math.max(0, (cropImage.value.naturalWidth * cropScale.value - size) / 2)
+  const maxY = Math.max(0, (cropImage.value.naturalHeight * cropScale.value - size) / 2)
+  cropOffset.value = {
+    x: Math.max(-maxX, Math.min(maxX, cropOffset.value.x)),
+    y: Math.max(-maxY, Math.min(maxY, cropOffset.value.y)),
+  }
+}
+
+watch(cropZoom, () => clampCropOffset())
+
+function wheelCrop(event) {
+  if (!cropImage.value || !cropViewportRef.value || cropLoading.value) return
+  const previousScale = cropScale.value
+  const direction = Math.sign(event.deltaY)
+  if (!direction) return
+  const nextZoom = Math.max(1, Math.min(3, cropZoom.value * (direction > 0 ? 0.9 : 1.1)))
+  if (nextZoom === cropZoom.value) return
+  const rect = cropViewportRef.value.getBoundingClientRect()
+  const pointerX = event.clientX - rect.left - rect.width / 2
+  const pointerY = event.clientY - rect.top - rect.height / 2
+  cropZoom.value = nextZoom
+  const scaleRatio = cropScale.value / previousScale
+  cropOffset.value = {
+    x: pointerX - (pointerX - cropOffset.value.x) * scaleRatio,
+    y: pointerY - (pointerY - cropOffset.value.y) * scaleRatio,
+  }
+  clampCropOffset()
+}
+
+function startCropDrag(event) {
+  if (!cropImage.value) return
+  event.currentTarget.setPointerCapture(event.pointerId)
+  cropDrag.value = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, x: cropOffset.value.x, y: cropOffset.value.y }
+}
+
+function moveCropDrag(event) {
+  if (cropDrag.value?.pointerId !== event.pointerId) return
+  cropOffset.value = {
+    x: cropDrag.value.x + event.clientX - cropDrag.value.clientX,
+    y: cropDrag.value.y + event.clientY - cropDrag.value.clientY,
+  }
+  clampCropOffset()
+}
+
+function stopCropDrag(event) {
+  if (cropDrag.value?.pointerId === event.pointerId) cropDrag.value = null
+}
+
+async function selectAvatar(event) {
   const file = event.target.files?.[0]
+  event.target.value = ''
   if (!file) return
   const extensions = ['png', 'jpg', 'jpeg', 'gif', 'webp']
   const extension = file.name.split('.').pop()?.toLowerCase()
   if (!file.type.startsWith('image/') || !extensions.includes(extension)) {
     ElMessage.warning('\u8bf7\u9009\u62e9 PNG\u3001JPG\u3001GIF \u6216 WebP \u56fe\u7247')
-    event.target.value = ''
     return
   }
   if (file.size > 5 * 1024 * 1024) {
     ElMessage.warning('\u5934\u50cf\u5927\u5c0f\u4e0d\u80fd\u8d85\u8fc7 5 MB')
-    event.target.value = ''
     return
   }
-  clearAvatarSelection()
-  avatarFile.value = file
-  avatarPreviewUrl.value = URL.createObjectURL(file)
+  closeCrop()
+  cropLoading.value = true
+  cropSourceUrl.value = URL.createObjectURL(file)
+  const sourceUrl = cropSourceUrl.value
+  try {
+    const image = new Image()
+    image.src = sourceUrl
+    await image.decode()
+    if (!profileOpen.value || sourceUrl !== cropSourceUrl.value) return
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error('Invalid image')
+    cropImage.value = image
+    cropZoom.value = 1
+    cropOffset.value = { x: 0, y: 0 }
+    cropOpen.value = true
+    await nextTick()
+  } catch {
+    if (sourceUrl !== cropSourceUrl.value) return
+    closeCrop()
+    ElMessage.error('\u56fe\u7247\u65e0\u6cd5\u6253\u5f00\uff0c\u8bf7\u66f4\u6362\u56fe\u7247\u91cd\u8bd5')
+  } finally {
+    cropLoading.value = false
+  }
+}
+
+async function confirmCrop() {
+  if (!cropImage.value || !cropViewportRef.value || cropLoading.value) return
+  cropLoading.value = true
+  try {
+    const size = cropViewportRef.value.clientWidth
+    const sourceSize = size / cropScale.value
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 512
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Canvas unavailable')
+    context.drawImage(
+      cropImage.value,
+      (cropImage.value.naturalWidth - sourceSize) / 2 - cropOffset.value.x / cropScale.value,
+      (cropImage.value.naturalHeight - sourceSize) / 2 - cropOffset.value.y / cropScale.value,
+      sourceSize, sourceSize, 0, 0, 512, 512,
+    )
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (!blob || blob.size > 5 * 1024 * 1024) throw new Error('Crop failed')
+    clearAvatarSelection()
+    avatarFile.value = new File([blob], 'avatar.png', { type: 'image/png' })
+    avatarPreviewUrl.value = URL.createObjectURL(blob)
+    closeCrop()
+  } catch {
+    ElMessage.error('\u88c1\u526a\u5931\u8d25\uff0c\u8bf7\u91cd\u8bd5')
+  } finally {
+    cropLoading.value = false
+  }
 }
 const profileRules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
@@ -112,6 +245,7 @@ function closeAccountMenuOnEscape() {
 
 async function openProfile() {
   accountMenuOpen.value = false
+  closeCrop()
   clearAvatarSelection()
   profileForm.value = {
     username: username.value,
@@ -163,7 +297,7 @@ async function saveProfile() {
   const token = localStorage.getItem('token')
   const selectedAvatar = avatarFile.value
   try {
-    let avatarPath = profileForm.value.avatar || null
+    let uploadResult = null
     if (selectedAvatar) {
       const uploadBody = new FormData()
       uploadBody.append('file', selectedAvatar)
@@ -173,14 +307,12 @@ async function saveProfile() {
         body: uploadBody,
       })
       if (uploadResponse.status === 401) throw new Error('unauthorized')
-      const uploadResult = await uploadResponse.json()
+      uploadResult = await uploadResponse.json()
       if (!uploadResponse.ok || uploadResult?.status !== 200 || !uploadResult?.data?.filePath) {
         throw new Error('upload')
       }
-      avatarPath = uploadResult.data.filePath
     }
 
-    // The update endpoint expects separate update and avatar body fields.
     const body = {
       update: {
         userName: profileForm.value.username.trim(),
@@ -188,7 +320,13 @@ async function saveProfile() {
         phone: profileForm.value.phone.trim(),
       },
     }
-    if (selectedAvatar) body.avatar = { data: { file_path: avatarPath } }
+    if (uploadResult) {
+      // Keep the complete upload response; the current backend reads data.file_path.
+      body.avatar = {
+        ...uploadResult,
+        data: { ...uploadResult.data, file_path: uploadResult.data.filePath },
+      }
+    }
     const response = await fetch('/api/auth/update/user/info', {
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -198,7 +336,7 @@ async function saveProfile() {
     const result = await response.json()
     if (!response.ok || result?.status !== 200) throw new Error('update')
 
-    updateProfile({ ...body.update, avatar: result.data?.avatar ?? avatarPath })
+    updateProfile({ ...body.update, avatar: result.data?.avatar ?? uploadResult?.data?.filePath ?? profileForm.value.avatar })
     profileOpen.value = false
     ElMessage.success('\u4e2a\u4eba\u8d44\u6599\u5df2\u4fdd\u5b58')
   } catch (error) {
@@ -354,6 +492,21 @@ function signOut() {
           <div class="profile-actions"><el-button @click="profileOpen = false">取消</el-button><el-button type="primary" native-type="submit" :loading="profileSaving" :disabled="profileLoading">保存</el-button></div>
         </div>
       </el-form>
+    </el-dialog>
+
+    <el-dialog v-model="cropOpen" class="avatar-crop-dialog" title="调整头像" width="min(460px, 94vw)" :append-to-body="true" :close-on-click-modal="false">
+      <p class="avatar-crop-tip">拖动调整位置，滚动鼠标滚轮缩放图片</p>
+      <div class="avatar-crop-stage">
+        <div ref="cropViewportRef" class="avatar-crop-viewport" :class="{ 'is-dragging': cropDrag }" @pointerdown="startCropDrag" @pointermove="moveCropDrag" @pointerup="stopCropDrag" @pointercancel="stopCropDrag" @lostpointercapture="stopCropDrag" @wheel.prevent="wheelCrop">
+          <img v-if="cropImage" :src="cropSourceUrl" :style="cropImageStyle" alt="待裁剪的图片" draggable="false" />
+          <div class="avatar-crop-mask" aria-hidden="true"></div>
+        </div>
+      </div>
+      <div class="avatar-crop-controls">
+        <div class="avatar-crop-controls-heading"><span>图片缩放</span><span class="avatar-crop-percent">{{ Math.round(cropZoom * 100) }}%</span></div>
+        <div class="avatar-crop-zoom"><span aria-hidden="true">-</span><el-slider v-model="cropZoom" :min="1" :max="3" :step="0.01" :show-tooltip="false" aria-label="头像缩放" /><span aria-hidden="true">+</span></div>
+      </div>
+      <template #footer><el-button :disabled="cropLoading" @click="closeCrop">取消</el-button><el-button type="primary" :loading="cropLoading" @click="confirmCrop">使用此头像</el-button></template>
     </el-dialog>
 
     <el-dialog v-model="settingsOpen" title="设置" width="min(400px, 92vw)" :append-to-body="true">

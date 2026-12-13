@@ -53,6 +53,23 @@ button:focus-visible, a:focus-visible { outline: 3px solid #7dbb9d; outline-offs
 .avatar-edit-button:disabled { opacity: .55; cursor: not-allowed; }
 .avatar-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .avatar-file-hint { margin: 13px 0 0; color: #788a80; font-size: 12px; line-height: 1.55; text-align: center; overflow-wrap: anywhere; }
+.avatar-crop-dialog.el-dialog { border-radius: 16px; overflow: hidden; }
+.avatar-crop-dialog .el-dialog__header { padding: 22px 26px 10px; margin: 0; }
+.avatar-crop-dialog .el-dialog__title { color: #263e32; font-size: 19px; font-weight: 700; }
+.avatar-crop-dialog .el-dialog__body { padding: 0 26px 10px; }
+.avatar-crop-dialog .el-dialog__footer { padding: 8px 26px 22px; }
+.avatar-crop-tip { margin: 0 0 18px; color: #7b8b80; font-size: 13px; line-height: 1.6; }
+.avatar-crop-stage { display: grid; place-items: center; padding: 15px; border: 1px solid #e5ede6; border-radius: 14px; background: #f5f8f5; }
+.avatar-crop-viewport { position: relative; width: min(100%, 320px); aspect-ratio: 1; overflow: hidden; border-radius: 7px; background: #e2f1e9; cursor: grab; touch-action: none; box-shadow: 0 3px 16px #263e3214; }
+.avatar-crop-viewport.is-dragging { cursor: grabbing; }
+.avatar-crop-viewport img { position: absolute; max-width: none; transform: translate(-50%, -50%); pointer-events: none; user-select: none; }
+.avatar-crop-mask { position: absolute; inset: 0; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 90px #f5f8f5b8, inset 0 0 0 1px #263e3233; pointer-events: none; }
+.avatar-crop-controls { padding: 20px 4px 7px; }
+.avatar-crop-controls-heading { display: flex; align-items: center; justify-content: space-between; color: #344d40; font-size: 13px; font-weight: 600; }
+.avatar-crop-percent { color: #538666; font-variant-numeric: tabular-nums; }
+.avatar-crop-zoom { display: flex; align-items: center; gap: 16px; color: #84968b; font-size: 17px; }
+.avatar-crop-zoom .el-slider { flex: 1; min-width: 0; }
+@media (max-width: 420px) { .avatar-crop-dialog .el-dialog__header { padding: 20px 18px 10px; }.avatar-crop-dialog .el-dialog__body { padding: 0 18px 8px; }.avatar-crop-dialog .el-dialog__footer { padding: 8px 18px 20px; }.avatar-crop-stage { padding: 10px; } }
 .profile-footer { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; padding-top: 20px; margin-top: 10px; border-top: 1px solid #e4ebe6; }
 .profile-local-note { max-width: 490px; margin: 0; color: #788a80; font-size: 12px; line-height: 1.6; }
 .profile-actions { display: flex; flex-shrink: 0; justify-content: flex-end; gap: 10px; }

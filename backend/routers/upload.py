@@ -1,13 +1,19 @@
-from fastapi import APIRouter,File,UploadFile,HTTPException,status
+from fastapi import APIRouter,File,UploadFile,HTTPException,status,Depends
+from sqlalchemy.engine import Row
+from sqlalchemy.ext.asyncio import AsyncSession
 import os
 from utils import tools
 from pathlib import Path
 from dotenv import load_dotenv
 import secrets
 from schemas import upload
-from typing import Optional
+from typing import Optional,Any
+from utils import token_validation,database_connection,load_logger
+from crud import uploads
 
 root=Path("__file__").parent.parent
+
+logger=load_logger.logger_bar()
 
 load_dotenv(dotenv_path=root/".env")
 
@@ -16,7 +22,10 @@ router=APIRouter(
     tags=["manage"]
 )
 @router.post("/file")
-async def upload_file(file:UploadFile=File(...)):
+async def upload_file(
+        file:UploadFile=File(...),
+        user:Row[Any]=Depends(token_validation.token2user),
+        database:AsyncSession=Depends(database_connection.get_db)):
     """
     上传图片接口
     """
@@ -63,6 +72,18 @@ async def upload_file(file:UploadFile=File(...)):
     name=secrets.token_hex(nbytes=4)
     name=name+suffix
     file_path=root.joinpath(os.environ["UPLOAD_DIR"],name).as_posix()
+    # 判断用户本来有没有头像
+    avatar=await uploads.email_by_avatar(email=user.email,database=database)
+    # 用户原本有头像
+    if avatar is not None:
+        try:
+            origin_avatar=root.joinpath(avatar.strip("/"))
+            os.remove(origin_avatar)
+            logger.debug(f"origin avatar deleted")
+        except FileNotFoundError:
+            logger.debug(f"origin avatar not exist")
+        except PermissionError:
+            logger.debug(f"No permission (file may be occupied or read-only)")
     # 保存
     with open(file_path,"wb") as f:
         for chunk in file.file:
