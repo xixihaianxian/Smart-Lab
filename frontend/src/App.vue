@@ -1,6 +1,10 @@
 <script setup>
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import logoUrl from '@/assets/icons/logo.svg'
+import roleIconUrl from '@/profile-icons/role.svg'
+import usernameIconUrl from '@/profile-icons/username.svg'
+import emailIconUrl from '@/profile-icons/email.svg'
+import phoneIconUrl from '@/profile-icons/phone.svg'
 import { avatar, username, email, phone, updateProfile, clearLogin } from '@/auth/session'
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
@@ -11,6 +15,7 @@ import {
   EditPen,
   Grid,
   House,
+  Lock,
   Menu as MenuIcon,
   Moon,
   Sunny,
@@ -26,6 +31,7 @@ const accountMenuOpen = ref(false)
 const profileOpen = ref(false)
 const profileLoading = ref(false)
 const profileSaving = ref(false)
+const profileRole = ref('')
 const avatarFile = ref(null)
 const avatarInputRef = ref()
 const avatarPreviewUrl = ref('')
@@ -34,12 +40,13 @@ const cropLoading = ref(false)
 const cropSourceUrl = ref('')
 const cropImage = shallowRef(null)
 const cropViewportRef = ref(null)
+const cropViewportSize = ref(0)
 const cropZoom = ref(1)
 const cropOffset = ref({ x: 0, y: 0 })
 const cropDrag = ref(null)
 const cropScale = computed(() => {
-  if (!cropImage.value || !cropViewportRef.value) return 1
-  const size = cropViewportRef.value.clientWidth
+  if (!cropImage.value || !cropViewportSize.value) return 0
+  const size = cropViewportSize.value
   return Math.max(size / cropImage.value.naturalWidth, size / cropImage.value.naturalHeight) * cropZoom.value
 })
 const cropImageStyle = computed(() => ({
@@ -48,6 +55,7 @@ const cropImageStyle = computed(() => ({
   left: `calc(50% + ${cropOffset.value.x}px)`,
   top: `calc(50% + ${cropOffset.value.y}px)`,
 }))
+const privacyOpen = ref(false)
 const settingsOpen = ref(false)
 const showDate = ref(localStorage.getItem('showDate') !== 'false')
 const profileForm = ref({ username: '', email: '', phone: '', avatar: '' })
@@ -81,9 +89,23 @@ watch(profileOpen, (open) => {
   }
 })
 
+watch(cropViewportRef, (viewport, _, onCleanup) => {
+  if (!viewport) {
+    cropViewportSize.value = 0
+    return
+  }
+  const observer = new ResizeObserver(() => {
+    cropViewportSize.value = viewport.clientWidth
+    clampCropOffset()
+  })
+  observer.observe(viewport)
+  cropViewportSize.value = viewport.clientWidth
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
+
 function clampCropOffset() {
-  if (!cropImage.value || !cropViewportRef.value) return
-  const size = cropViewportRef.value.clientWidth
+  if (!cropImage.value || !cropViewportSize.value) return
+  const size = cropViewportSize.value
   const maxX = Math.max(0, (cropImage.value.naturalWidth * cropScale.value - size) / 2)
   const maxY = Math.max(0, (cropImage.value.naturalHeight * cropScale.value - size) / 2)
   cropOffset.value = {
@@ -95,7 +117,7 @@ function clampCropOffset() {
 watch(cropZoom, () => clampCropOffset())
 
 function wheelCrop(event) {
-  if (!cropImage.value || !cropViewportRef.value || cropLoading.value) return
+  if (!cropImage.value || !cropViewportSize.value || cropLoading.value) return
   const previousScale = cropScale.value
   const direction = Math.sign(event.deltaY)
   if (!direction) return
@@ -171,10 +193,10 @@ async function selectAvatar(event) {
 }
 
 async function confirmCrop() {
-  if (!cropImage.value || !cropViewportRef.value || cropLoading.value) return
+  if (!cropImage.value || !cropViewportSize.value || cropLoading.value) return
   cropLoading.value = true
   try {
-    const size = cropViewportRef.value.clientWidth
+    const size = cropViewportSize.value
     const sourceSize = size / cropScale.value
     const canvas = document.createElement('canvas')
     canvas.width = 512
@@ -247,6 +269,7 @@ async function openProfile() {
   accountMenuOpen.value = false
   closeCrop()
   clearAvatarSelection()
+  profileRole.value = ''
   profileForm.value = {
     username: username.value,
     email: email.value,
@@ -271,6 +294,7 @@ async function openProfile() {
       throw new Error('Profile request failed')
     }
     if (!profileOpen.value) return
+    profileRole.value = result.data.role == null ? '' : String(result.data.role)
     updateProfile(result.data)
     profileForm.value = {
       username: result.data.userName ?? result.data.username ?? '',
@@ -393,15 +417,18 @@ function signOut() {
             </span>
             <span class="user-name">你好，{{ username || '访客' }}</span>
           </button>
-          <div v-if="accountMenuOpen" id="account-menu" class="account-menu" role="menu" aria-label="账户菜单">
-            <div class="account-menu-heading">
-              <span class="user-avatar" aria-hidden="true"><img v-if="avatar" :src="avatar" alt="" /><template v-else>{{ avatarInitial }}</template></span>
-              <span class="account-menu-name">{{ username || '访客' }}</span>
+          <Transition name="account-menu">
+            <div v-if="accountMenuOpen" id="account-menu" class="account-menu" role="menu" aria-label="账户菜单">
+              <div class="account-menu-heading">
+                <span class="user-avatar" aria-hidden="true"><img v-if="avatar" :src="avatar" alt="" /><template v-else>{{ avatarInitial }}</template></span>
+                <span class="account-menu-name">{{ username || '访客' }}</span>
+              </div>
+              <button type="button" role="menuitem" @click="openProfile"><el-icon><User /></el-icon>简介</button>
+              <button type="button" role="menuitem" @click="accountMenuOpen = false; privacyOpen = true"><el-icon aria-hidden="true"><Lock /></el-icon>隐私</button>
+              <button type="button" role="menuitem" @click="accountMenuOpen = false; settingsOpen = true"><el-icon><Setting /></el-icon>设置</button>
+              <button type="button" role="menuitem" class="sign-out" @click="signOut"><el-icon><SwitchButton /></el-icon>退出</button>
             </div>
-            <button type="button" role="menuitem" @click="openProfile"><el-icon><User /></el-icon>简介</button>
-            <button type="button" role="menuitem" @click="accountMenuOpen = false; settingsOpen = true"><el-icon><Setting /></el-icon>设置</button>
-            <button type="button" role="menuitem" class="sign-out" @click="signOut"><el-icon><SwitchButton /></el-icon>退出</button>
-          </div>
+          </Transition>
         </div>
       </div>
     </header>
@@ -466,13 +493,39 @@ function signOut() {
       <el-form ref="profileFormRef" v-loading="profileLoading" :model="profileForm" :rules="profileRules" label-position="top" class="profile-form" @submit.prevent="saveProfile">
         <div class="profile-grid">
           <div class="profile-fields">
-            <el-form-item label="用户名" prop="username"><el-input v-model="profileForm.username" maxlength="50" /></el-form-item>
-            <p class="profile-field-hint">你的名字会显示在页面顶部的账户区域。</p>
-            <el-form-item label="邮箱" prop="email"><el-input v-model="profileForm.email" type="email" maxlength="50" /></el-form-item>
-            <el-form-item label="手机号" prop="phone"><el-input v-model="profileForm.phone" maxlength="50" placeholder="选填" /></el-form-item>
+            <div class="profile-section-intro">
+              <h3>基本资料</h3>
+              <p>管理你的公开名称与联系方式</p>
+            </div>
+            <div class="profile-role-section" aria-label="账户角色（不可修改）">
+              <span class="profile-role-label">账户角色</span>
+              <div class="profile-role-display">
+                <span class="profile-role-mark" aria-hidden="true"><img class="profile-field-icon" :src="roleIconUrl" alt="" /></span>
+                <span class="profile-role-value">{{ profileRole || '暂未获取' }}</span>
+                <span class="profile-role-readonly">不可修改</span>
+              </div>
+            </div>
+            <div class="profile-editable-fields">
+              <el-form-item label="用户名" prop="username">
+                <el-input v-model="profileForm.username" maxlength="50">
+                  <template #prefix><span class="profile-role-mark profile-field-mark" aria-hidden="true"><img class="profile-field-icon" :src="usernameIconUrl" alt="" /></span></template>
+                </el-input>
+              </el-form-item>
+              <p class="profile-field-hint">你的名字会显示在页面顶部的账户区域。</p>
+              <el-form-item label="邮箱" prop="email">
+                <el-input v-model="profileForm.email" type="email" maxlength="50">
+                  <template #prefix><span class="profile-role-mark profile-field-mark" aria-hidden="true"><img class="profile-field-icon" :src="emailIconUrl" alt="" /></span></template>
+                </el-input>
+              </el-form-item>
+              <el-form-item label="手机号" prop="phone">
+                <el-input v-model="profileForm.phone" maxlength="50" placeholder="选填">
+                  <template #prefix><span class="profile-role-mark profile-field-mark" aria-hidden="true"><img class="profile-field-icon" :src="phoneIconUrl" alt="" /></span></template>
+                </el-input>
+              </el-form-item>
+            </div>
           </div>
           <div class="profile-picture-panel">
-            <h3>头像</h3>
+            <div class="profile-section-intro profile-picture-intro"><h3>个人头像</h3><p>展示在账户区域的图片</p></div>
             <div class="avatar-preview-wrap">
               <div class="profile-picture" aria-label="当前头像预览">
                 <img v-if="profileAvatarSrc" :src="profileAvatarSrc" alt="头像预览" />
@@ -507,6 +560,10 @@ function signOut() {
         <div class="avatar-crop-zoom"><span aria-hidden="true">-</span><el-slider v-model="cropZoom" :min="1" :max="3" :step="0.01" :show-tooltip="false" aria-label="头像缩放" /><span aria-hidden="true">+</span></div>
       </div>
       <template #footer><el-button :disabled="cropLoading" @click="closeCrop">取消</el-button><el-button type="primary" :loading="cropLoading" @click="confirmCrop">使用此头像</el-button></template>
+    </el-dialog>
+
+    <el-dialog v-model="privacyOpen" title="隐私" width="min(400px, 92vw)" :append-to-body="true">
+      <span>暂无可调整的隐私设置。</span>
     </el-dialog>
 
     <el-dialog v-model="settingsOpen" title="设置" width="min(400px, 92vw)" :append-to-body="true">

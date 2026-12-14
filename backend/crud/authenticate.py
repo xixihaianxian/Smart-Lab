@@ -149,6 +149,7 @@ async def update_user(
     result=await database.execute(
         statement=stmt
     )
+    logger.debug(f"update row count is {result.rowcount}")
     # 数据没有任何更新
     if result.rowcount == 0:
         logger.debug(f"user date not update")

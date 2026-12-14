@@ -21,6 +21,8 @@ router=APIRouter(
     prefix="/api/upload",
     tags=["manage"]
 )
+
+# 文件上传接口
 @router.post("/file")
 async def upload_file(
         file:UploadFile=File(...),
@@ -97,3 +99,12 @@ async def upload_file(
             file_path="/"+str(file_path),
         )
     )
+
+# 密码修改的接口
+@router.post("/password")
+async def upload_password(
+        request:upload.PasswordRequest,
+        user:Row[Any]=Depends(token_validation.token2user),
+        database:AsyncSession=Depends(database_connection.get_db),
+):
+    pass

@@ -8,3 +8,17 @@ class FileResponse(BaseModel):
         from_attributes=True,
         populate_by_name=True
     )
+
+class PasswordRequest(BaseModel):
+    old_password:str=Field(
+        serialization_alias="oldPassword",
+        validation_alias="oldPassword"
+    )
+    new_password:str=Field(
+        serialization_alias="newPassword",
+        validation_alias="newPassword"
+    )
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True
+    )
