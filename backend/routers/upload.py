@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 import secrets
 from schemas import upload
 from typing import Optional,Any
-from utils import token_validation,database_connection,load_logger
+from utils import token_validation,database_connection,load_logger,tools
 from crud import uploads
 
 root=Path("__file__").parent.parent
@@ -23,7 +23,7 @@ router=APIRouter(
 )
 
 # 文件上传接口
-@router.post("/file")
+@router.put("/file")
 async def upload_file(
         file:UploadFile=File(...),
         user:Row[Any]=Depends(token_validation.token2user),
@@ -75,7 +75,7 @@ async def upload_file(
     name=name+suffix
     file_path=root.joinpath(os.environ["UPLOAD_DIR"],name).as_posix()
     # 判断用户本来有没有头像
-    avatar=await uploads.email_by_avatar(email=user.email,database=database)
+    avatar=await uploads.email_to_avatar(email=user.email,database=database)
     # 用户原本有头像
     if avatar is not None:
         try:
@@ -101,10 +101,41 @@ async def upload_file(
     )
 
 # 密码修改的接口
-@router.post("/password")
+@router.put("/password")
 async def upload_password(
         request:upload.PasswordRequest,
         user:Row[Any]=Depends(token_validation.token2user),
         database:AsyncSession=Depends(database_connection.get_db),
 ):
-    pass
+    email=user.email
+    logger.debug(f"input old password is {request.old_password}")
+    hash_old_password=await uploads.email_to_password(email=email,database=database)
+    verify_result=tools.verify_password(request.old_password,hash_old_password)
+    # 密码输入正确
+    if verify_result:
+        logger.debug(f"verify success, old password: {request.old_password}")
+        # 判断旧密码和新密码是否相等
+        if request.old_password==request.new_password:
+            logger.debug(f"old password equal new password")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"old password not equal new password"
+            )
+        else:
+            new_hash_password=tools.hash_password(password=request.new_password)
+            # 更新密码
+            await uploads.update_password(email=email,password=new_hash_password,database=database)
+            return tools.serialization_response(
+                status=status.HTTP_200_OK,
+                message="success",
+                data={
+                    "old password":request.old_password,
+                }
+            )
+    # 密码输入错误
+    else:
+        logger.debug(f"verify password failed")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"verify password failed"
+        )

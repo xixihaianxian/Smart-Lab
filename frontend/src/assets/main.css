@@ -39,7 +39,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #7dbb9d; outline-offs
 .account-menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; border: 0; border-radius: 8px; padding: 0 11px; background: transparent; color: #344d40; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
 .account-menu button:hover { background: #edf6ef; color: #23734f; }
 .account-menu .sign-out { margin-top: 7px; border-top: 1px solid #e8eee9; border-radius: 0 0 8px 8px; }
-.profile-dialog, .avatar-crop-dialog { --el-color-primary: #398c60; --el-color-primary-light-3: #64a880; --el-color-primary-light-5: #8ebfa0; --el-color-primary-light-7: #b8d9c2; --el-color-primary-light-8: #d5e9db; --el-color-primary-light-9: #eaf5ee; --el-color-primary-dark-2: #28754e; --el-input-focus-border-color: #398c60; }
+.profile-dialog, .avatar-crop-dialog, .privacy-dialog { --el-color-primary: #398c60; --el-color-primary-light-3: #64a880; --el-color-primary-light-5: #8ebfa0; --el-color-primary-light-7: #b8d9c2; --el-color-primary-light-8: #d5e9db; --el-color-primary-light-9: #eaf5ee; --el-color-primary-dark-2: #28754e; --el-input-focus-border-color: #398c60; }
 .profile-dialog .el-input__wrapper { min-height: 52px; padding: 6px 12px; border-radius: 10px; box-shadow: 0 0 0 1px #e2ede5 inset; }
 .profile-dialog .el-input__wrapper:hover { box-shadow: 0 0 0 1px #a5cbb1 inset; }
 .profile-dialog .el-input__wrapper.is-focus { box-shadow: 0 0 0 1px #398c60 inset; }
@@ -98,6 +98,17 @@ button:focus-visible, a:focus-visible { outline: 3px solid #7dbb9d; outline-offs
 .profile-actions { display: flex; flex-shrink: 0; justify-content: flex-end; gap: 10px; }
 @media (max-width: 700px) { .profile-dialog .el-dialog__header { padding: 20px 20px 15px; }.profile-dialog .el-dialog__body { padding: 22px 20px; }.profile-grid { grid-template-columns: 1fr; gap: 10px; }.profile-picture-panel { max-width: 290px; width: 100%; margin: 0 auto; }.avatar-preview-wrap { width: min(100%, 190px); }.profile-picture { font-size: 64px; }.profile-footer { align-items: stretch; flex-direction: column; gap: 16px; } }
 @media (max-width: 420px) { .avatar-preview-wrap { width: min(100%, 172px); }.profile-picture { font-size: 54px; } }
+.privacy-dialog.el-dialog { --el-dialog-padding-primary: clamp(16px, 5vw, 24px); --el-color-primary: #28754e; --el-input-focus-border-color: var(--el-color-primary); max-height: 92vh; max-height: 92dvh; overflow-y: auto; overscroll-behavior-y: contain; border-radius: 16px; }
+.privacy-dialog .el-dialog__title { color: #263e32; font-size: 18px; font-weight: 700; }
+.privacy-intro { display: grid; grid-template-columns: minmax(0, 1fr) clamp(64px, 22vw, 112px); gap: 12px; align-items: center; margin-bottom: 22px; padding: 10px 14px; border: 1px solid #dcebe0; border-radius: 12px; background: #eef7ef; }
+.privacy-intro h3 { margin: 0 0 5px; color: #263e32; font-size: 19px; font-weight: 700; }
+.privacy-intro p, .privacy-footer p { margin: 0; color: #506b5a; font-size: 12px; line-height: 1.6; }
+.privacy-illustration { display: block; width: 100%; height: auto; }
+.privacy-dialog .el-form-item { margin-bottom: 22px; }
+.privacy-dialog .el-form-item__label { color: #304738; font-weight: 650; }
+.privacy-dialog .el-input__wrapper { --el-input-border-radius: 9px; --el-input-border-color: #dcebe0; --el-input-hover-border-color: #8fb89c; }
+.privacy-field-icon { display: block; width: 18px; height: 18px; }
+.privacy-footer { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding-top: 14px; border-top: 1px solid #e5eee7; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; color: #344d40; }
 
 .mobile-menu-button { display: none !important; margin-right: 10px; color: #315744 !important; }

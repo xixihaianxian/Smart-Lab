@@ -5,6 +5,9 @@ import roleIconUrl from '@/profile-icons/role.svg'
 import usernameIconUrl from '@/profile-icons/username.svg'
 import emailIconUrl from '@/profile-icons/email.svg'
 import phoneIconUrl from '@/profile-icons/phone.svg'
+import privacyShieldUrl from '@/profile-icons/privacy-shield.svg'
+import passwordLockUrl from '@/profile-icons/password-lock.svg'
+import passwordKeyUrl from '@/profile-icons/password-key.svg'
 import { avatar, username, email, phone, updateProfile, clearLogin } from '@/auth/session'
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
@@ -56,12 +59,22 @@ const cropImageStyle = computed(() => ({
   top: `calc(50% + ${cropOffset.value.y}px)`,
 }))
 const privacyOpen = ref(false)
+const passwordForm = ref({ oldPassword: '', newPassword: '' })
 const settingsOpen = ref(false)
 const showDate = ref(localStorage.getItem('showDate') !== 'false')
 const profileForm = ref({ username: '', email: '', phone: '', avatar: '' })
 const profileFormRef = ref()
 const accountButtonRef = ref()
 const profileAvatarSrc = computed(() => avatarPreviewUrl.value || profileForm.value.avatar)
+
+watch(privacyOpen, (open) => {
+  if (open) return
+  passwordForm.value = { oldPassword: '', newPassword: '' }
+})
+
+function submitPasswordChange() {
+  ElMessage.info('尚未接入后端，密码未更改。')
+}
 
 function clearAvatarSelection() {
   if (avatarPreviewUrl.value) URL.revokeObjectURL(avatarPreviewUrl.value)
@@ -326,7 +339,7 @@ async function saveProfile() {
       const uploadBody = new FormData()
       uploadBody.append('file', selectedAvatar)
       const uploadResponse = await fetch('/api/upload/file', {
-        method: 'POST',
+        method: 'PUT',
         headers: { Authorization: `Bearer ${token}` },
         body: uploadBody,
       })
@@ -562,8 +575,33 @@ function signOut() {
       <template #footer><el-button :disabled="cropLoading" @click="closeCrop">取消</el-button><el-button type="primary" :loading="cropLoading" @click="confirmCrop">使用此头像</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="privacyOpen" title="隐私" width="min(400px, 92vw)" :append-to-body="true">
-      <span>暂无可调整的隐私设置。</span>
+    <el-dialog v-model="privacyOpen" title="隐私" class="privacy-dialog" width="min(460px, 92vw)" append-to-body align-center destroy-on-close :close-on-click-modal="false">
+      <div class="privacy-intro">
+        <div>
+          <h3>修改密码</h3>
+          <p>输入旧密码和你想设置的新密码。</p>
+        </div>
+        <img class="privacy-illustration" :src="privacyShieldUrl" alt="" />
+      </div>
+      <el-form label-position="top" @submit.prevent="submitPasswordChange">
+        <el-form-item label="旧密码">
+          <el-input v-model="passwordForm.oldPassword" type="password" autocomplete="current-password" placeholder="请输入旧密码" size="large" show-password>
+            <template #prefix><img class="privacy-field-icon" :src="passwordLockUrl" alt="" /></template>
+          </el-input>
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="passwordForm.newPassword" type="password" autocomplete="new-password" placeholder="请输入新密码" size="large" show-password>
+            <template #prefix><img class="privacy-field-icon" :src="passwordKeyUrl" alt="" /></template>
+          </el-input>
+        </el-form-item>
+        <div class="privacy-footer">
+          <p>暂未连接后端，不会更改账户密码。</p>
+          <div class="profile-actions">
+            <el-button @click="privacyOpen = false">取消</el-button>
+            <el-button type="primary" native-type="submit">更新密码</el-button>
+          </div>
+        </div>
+      </el-form>
     </el-dialog>
 
     <el-dialog v-model="settingsOpen" title="设置" width="min(400px, 92vw)" :append-to-body="true">
