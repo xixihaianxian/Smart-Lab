@@ -47,6 +47,7 @@ async def user_by_id(user_id:int,database:AsyncSession):
         Users.email,
         Users.username,
         Users.status,
+        Users.role,
     ).where(
         Users.id==user_id
     )
@@ -167,3 +168,29 @@ async def update_user(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="update user fail",
         )
+
+# 批次返回用户发信息(大小写不敏感)
+async def search_user_by_name(name:Optional[str],page:int,page_size:int,database:AsyncSession):
+    # 全部查找
+    if name is not None:
+        stmt=select(
+            # TODO 太冷了不想写了
+        )
+    # 模糊查找
+    else:
+        stmt=select(
+            Users.username,
+            Users.email,
+            Users.phone,
+            Users.status,
+            Users.role,
+        ).where(
+            Users.username.like(f"%{name}%")
+        ).order_by(
+            Users.id
+        ).limit(
+            limit=page_size
+        ).offset(
+            offset=(page-1)*page_size
+        )
+        result=await database.execute(statement=stmt)

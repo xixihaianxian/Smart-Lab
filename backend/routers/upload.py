@@ -122,16 +122,24 @@ async def upload_password(
                 detail=f"old password not equal new password"
             )
         else:
-            new_hash_password=tools.hash_password(password=request.new_password)
-            # 更新密码
-            await uploads.update_password(email=email,password=new_hash_password,database=database)
-            return tools.serialization_response(
-                status=status.HTTP_200_OK,
-                message="success",
-                data={
-                    "old password":request.old_password,
-                }
-            )
+            # 密码确认是否正确
+            if request.new_password!=request.confirm_password:
+                logger.debug(f"the two passwords you entered don’t match")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="confirm password not equal new password"
+                )
+            else:
+                new_hash_password=tools.hash_password(password=request.new_password)
+                # 更新密码
+                await uploads.update_password(email=email,password=new_hash_password,database=database)
+                return tools.serialization_response(
+                    status=status.HTTP_200_OK,
+                    message="success",
+                    data={
+                        "old password":request.old_password,
+                    }
+                )
     # 密码输入错误
     else:
         logger.debug(f"verify password failed")

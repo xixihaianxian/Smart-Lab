@@ -2,11 +2,14 @@ import yaml
 import jwt
 import os
 from . import load_logger
+from . import token_validation
 import bcrypt
 from typing import Union,Dict,Any,Optional
 from pydantic import BaseModel
 from datetime import datetime,timedelta,timezone
 from dotenv import load_dotenv
+from fastapi import Depends,HTTPException,status
+from sqlalchemy.engine import Row
 
 load_dotenv()
 
@@ -115,3 +118,15 @@ def verify_password(password:str,hashed_password:str)->bool:
         hashed_password=hashed_password.encode("utf-8")
     )
     return result
+
+# 身份验证(admin/student)
+async def identity_validation(user:Row[Any]=Depends(token_validation.token2user))->Row[Any]:
+    role=user.role
+    if role=="admin":
+        return user
+    else:
+        logger.debug(f"user role is {role}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="user role not accepted"
+        )

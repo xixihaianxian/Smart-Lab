@@ -18,6 +18,10 @@ class PasswordRequest(BaseModel):
         serialization_alias="newPassword",
         validation_alias="newPassword"
     )
+    confirm_password:str=Field(
+        serialization_alias="confirmPassword",
+        validation_alias="confirmPassword"
+    )
     model_config = ConfigDict(
         from_attributes=True,
         populate_by_name=True

@@ -59,7 +59,13 @@ const cropImageStyle = computed(() => ({
   top: `calc(50% + ${cropOffset.value.y}px)`,
 }))
 const privacyOpen = ref(false)
-const passwordForm = ref({ oldPassword: '', newPassword: '' })
+const passwordSaving = ref(false)
+const passwordErrors = new Map([
+  ['verify password failed', '旧密码不正确。'],
+  ['old password not equal new password', '新密码不能与旧密码相同。'],
+  ['confirm password not equal new password', '两次输入的新密码不一致。'],
+])
+const passwordForm = ref({ oldPassword: '', newPassword: '', confirm_password: '' })
 const settingsOpen = ref(false)
 const showDate = ref(localStorage.getItem('showDate') !== 'false')
 const profileForm = ref({ username: '', email: '', phone: '', avatar: '' })
@@ -69,11 +75,44 @@ const profileAvatarSrc = computed(() => avatarPreviewUrl.value || profileForm.va
 
 watch(privacyOpen, (open) => {
   if (open) return
-  passwordForm.value = { oldPassword: '', newPassword: '' }
+  passwordForm.value = { oldPassword: '', newPassword: '', confirm_password: '' }
 })
 
-function submitPasswordChange() {
-  ElMessage.info('尚未接入后端，密码未更改。')
+async function submitPasswordChange() {
+  if (passwordSaving.value || !privacyOpen.value) return
+  passwordSaving.value = true
+
+  try {
+    const { oldPassword, newPassword, confirm_password: confirmPassword } = passwordForm.value
+    const token = localStorage.getItem('token')
+    const response = await fetch('/api/upload/password', {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ oldPassword, newPassword, confirmPassword }),
+    })
+
+    if (response.status === 401) {
+      clearLogin()
+      privacyOpen.value = false
+      await router.replace('/login')
+      ElMessage.warning('登录已失效，请重新登录。')
+      return
+    }
+
+    const result = await response.json().catch(() => null)
+    if (!response.ok || result?.status !== 200) {
+      const message = response.status === 400 ? passwordErrors.get(result?.detail) : null
+      ElMessage.error(message ?? '密码更新失败，请稍后重试。')
+      return
+    }
+
+    privacyOpen.value = false
+    ElMessage.success('密码已更新。')
+  } catch {
+    ElMessage.error('无法提交密码更新，请检查网络后重试。')
+  } finally {
+    passwordSaving.value = false
+  }
 }
 
 function clearAvatarSelection() {
@@ -575,15 +614,15 @@ function signOut() {
       <template #footer><el-button :disabled="cropLoading" @click="closeCrop">取消</el-button><el-button type="primary" :loading="cropLoading" @click="confirmCrop">使用此头像</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="privacyOpen" title="隐私" class="privacy-dialog" width="min(460px, 92vw)" append-to-body align-center destroy-on-close :close-on-click-modal="false">
+    <el-dialog v-model="privacyOpen" title="隐私" class="privacy-dialog" width="min(460px, 92vw)" append-to-body align-center destroy-on-close :close-on-click-modal="false" :show-close="!passwordSaving" :close-on-press-escape="!passwordSaving">
       <div class="privacy-intro">
         <div>
           <h3>修改密码</h3>
-          <p>输入旧密码和你想设置的新密码。</p>
+          <p>输入旧密码，然后输入并确认新密码。</p>
         </div>
         <img class="privacy-illustration" :src="privacyShieldUrl" alt="" />
       </div>
-      <el-form label-position="top" @submit.prevent="submitPasswordChange">
+      <el-form label-position="top" :disabled="passwordSaving" @submit.prevent="submitPasswordChange">
         <el-form-item label="旧密码">
           <el-input v-model="passwordForm.oldPassword" type="password" autocomplete="current-password" placeholder="请输入旧密码" size="large" show-password>
             <template #prefix><img class="privacy-field-icon" :src="passwordLockUrl" alt="" /></template>
@@ -594,11 +633,16 @@ function signOut() {
             <template #prefix><img class="privacy-field-icon" :src="passwordKeyUrl" alt="" /></template>
           </el-input>
         </el-form-item>
+        <el-form-item label="确认新密码">
+          <el-input v-model="passwordForm.confirm_password" type="password" autocomplete="new-password" placeholder="请再次输入新密码" size="large" show-password>
+            <template #prefix><img class="privacy-field-icon" :src="passwordKeyUrl" alt="" /></template>
+          </el-input>
+        </el-form-item>
         <div class="privacy-footer">
-          <p>暂未连接后端，不会更改账户密码。</p>
+          <p>提交后，服务器会验证旧密码并确认两次输入的新密码是否一致。</p>
           <div class="profile-actions">
             <el-button @click="privacyOpen = false">取消</el-button>
-            <el-button type="primary" native-type="submit">更新密码</el-button>
+            <el-button type="primary" native-type="submit" :loading="passwordSaving">更新密码</el-button>
           </div>
         </div>
       </el-form>

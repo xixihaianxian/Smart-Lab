@@ -94,3 +94,21 @@ async def update_user_info(
         message="success",
         data=response
     )
+
+# 用户管理界面接口
+@router.get(path="/user/manage")
+async def mange_user(name:Optional[str],
+                     page:int,
+                     page_size:int,
+                     user:Row[Any]=Depends(tools.identity_validation),
+                     database:AsyncSession=Depends(database_connection.get_db)
+):
+    """
+    Args:
+        name: 要查询的用户的名字
+        page: page
+        page_size: size
+        user: 当前用户的信息
+        database: 数据库
+    """
+    pass
