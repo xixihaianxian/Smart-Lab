@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import create_async_engine,AsyncSession
 from dotenv import load_dotenv
 import os
 from pathlib import Path
-from utils import load_logger,tools
+from . import load_logger,tools
 
 # load env
 load_dotenv(dotenv_path=Path(__file__).parent.parent / ".env")

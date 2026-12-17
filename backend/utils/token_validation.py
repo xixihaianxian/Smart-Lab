@@ -2,13 +2,16 @@ from fastapi.security import OAuth2PasswordBearer
 from fastapi import Depends,HTTPException,status
 from sqlalchemy.ext.asyncio import AsyncSession
 from . import database_connection
-from . import tools
+from . import tools,load_logger
 import jwt
 from crud import authenticate
 from sqlalchemy.engine import Row
 from typing import Any
 
 oauth2_schema=OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+
+# 日志工具
+logger=load_logger.logger_bar()
 
 # 判断token是否合法
 async def token2user(token=Depends(oauth2_schema),db:AsyncSession=Depends(database_connection.get_db))->Row[Any]:
@@ -53,3 +56,15 @@ async def token2user(token=Depends(oauth2_schema),db:AsyncSession=Depends(databa
         )
     # 所用判断通过
     return user
+
+# 身份验证(admin/student)
+async def identity_validation(user:Row[Any]=Depends(token2user))->Row[Any]:
+    role=user.role
+    if role=="admin":
+        return user
+    else:
+        logger.debug(f"user role is {role}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="user role not accepted"
+        )

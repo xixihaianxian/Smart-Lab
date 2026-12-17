@@ -6,7 +6,7 @@ from entity.user import Users
 from typing import Union,Any,Optional
 from utils import tools
 from fastapi import HTTPException,status
-from typing import Dict
+from typing import Dict,Sequence
 from fastapi import UploadFile,File
 from schemas import auth
 
@@ -170,12 +170,23 @@ async def update_user(
         )
 
 # 批次返回用户发信息(大小写不敏感)
-async def search_user_by_name(name:Optional[str],page:int,page_size:int,database:AsyncSession):
+async def search_user_by_name(name:Optional[str],page:int,page_size:int,database:AsyncSession)->Sequence[Row[Any]]:
     # 全部查找
-    if name is not None:
+    if name is None:
         stmt=select(
-            # TODO 太冷了不想写了
+            Users.username,
+            Users.email,
+            Users.phone,
+            Users.status,
+            Users.role,
+        ).order_by(
+            Users.id
+        ).limit(
+            limit=page_size
+        ).offset(
+            offset=(page-1)*page_size
         )
+        result=await database.execute(statement=stmt)
     # 模糊查找
     else:
         stmt=select(
@@ -194,3 +205,6 @@ async def search_user_by_name(name:Optional[str],page:int,page_size:int,database
             offset=(page-1)*page_size
         )
         result=await database.execute(statement=stmt)
+    # 获取数据
+    user=result.all()
+    return user

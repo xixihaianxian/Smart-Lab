@@ -97,18 +97,25 @@ async def update_user_info(
 
 # 用户管理界面接口
 @router.get(path="/user/manage")
-async def mange_user(name:Optional[str],
-                     page:int,
+async def mange_user(page:int,
                      page_size:int,
-                     user:Row[Any]=Depends(tools.identity_validation),
+                     name:Optional[str]=None,
+                     user:Row[Any]=Depends(token_validation.identity_validation),
                      database:AsyncSession=Depends(database_connection.get_db)
 ):
     """
     Args:
-        name: 要查询的用户的名字
+        name: 要查询的用户的名字,默认是none，查询所有的人的数据
         page: page
         page_size: size
         user: 当前用户的信息
         database: 数据库
     """
-    pass
+    user_data=await authenticate.search_user_by_name(name, page, page_size, database)
+    users=[auth.UserInfo.model_validate(user) for user in user_data]
+    total=len(user_data)
+    return tools.serialization_response(
+        status=status.HTTP_200_OK,
+        message="success",
+        data=auth.PageResponse(users=users,total=total)
+    )
