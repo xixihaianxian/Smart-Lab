@@ -135,7 +135,8 @@ class UserInfo(BaseModel):
     )
     status:str=Field(
         validation_alias="status",
-        serialization_alias="status"
+        serialization_alias="status",
+        default="1",
     )
     role:str=Field(
         validation_alias="role",

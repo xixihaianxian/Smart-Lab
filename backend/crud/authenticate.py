@@ -208,3 +208,38 @@ async def search_user_by_name(name:Optional[str],page:int,page_size:int,database
     # 获取数据
     user=result.all()
     return user
+
+# 添加用户
+async def add_user(add_request:auth.RegisterRequest,database:AsyncSession):
+    username=add_request.username
+    email=add_request.email
+    password=tools.hash_password(add_request.password)
+    stmt=select(
+        Users.username,
+    ).where(
+        Users.email==email
+    )
+    result=await database.execute(statement=stmt)
+    if result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="email already exists",
+        )
+    else:
+        # 创建实例
+        user=Users(
+            username=username,
+            email=email,
+            password=password,
+        )
+        try:
+            database.add(user)
+            await database.commit()
+            await database.refresh(user)
+            return user
+        except Exception as error:
+            await database.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"server abnormal,{error}"
+            )

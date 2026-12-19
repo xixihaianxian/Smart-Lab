@@ -122,8 +122,19 @@ async def mange_user(page:int,
 
 # 管理员创建用户api
 @router.post(path="/user/add")
-async def create_user():
-    pass
+async def create_user(
+        request:auth.RegisterRequest,
+        user:Row[Any]=Depends(token_validation.identity_validation),
+        database:AsyncSession=Depends(database_connection.get_db)):
+    result=await authenticate.add_user(add_request=request,database=database)
+    return tools.serialization_response(
+        status=status.HTTP_201_CREATED,
+        message="success",
+        data={
+            "username":result.username,
+            "email":result.email,
+        }
+    )
 
 # 管理员删除用户api
 router.post(path="/user/delete")
