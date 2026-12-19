@@ -38,6 +38,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #7dbb9d; outline-offs
 .account-menu-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; }
 .account-menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; border: 0; border-radius: 8px; padding: 0 11px; background: transparent; color: #344d40; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
 .account-menu button:hover { background: #edf6ef; color: #23734f; }
+.account-menu-group { margin-top: 7px; padding-top: 7px; border-top: 1px solid #e8eee9; }
 .account-menu .sign-out { margin-top: 7px; border-top: 1px solid #e8eee9; border-radius: 0 0 8px 8px; }
 .profile-dialog, .avatar-crop-dialog, .privacy-dialog { --el-color-primary: #398c60; --el-color-primary-light-3: #64a880; --el-color-primary-light-5: #8ebfa0; --el-color-primary-light-7: #b8d9c2; --el-color-primary-light-8: #d5e9db; --el-color-primary-light-9: #eaf5ee; --el-color-primary-dark-2: #28754e; --el-input-focus-border-color: #398c60; }
 .profile-dialog .el-input__wrapper { min-height: 52px; padding: 6px 12px; border-radius: 10px; box-shadow: 0 0 0 1px #e2ede5 inset; }

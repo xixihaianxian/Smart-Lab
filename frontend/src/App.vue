@@ -1,13 +1,13 @@
 <script setup>
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import logoUrl from '@/assets/icons/logo.svg'
-import roleIconUrl from '@/profile-icons/role.svg'
-import usernameIconUrl from '@/profile-icons/username.svg'
-import emailIconUrl from '@/profile-icons/email.svg'
-import phoneIconUrl from '@/profile-icons/phone.svg'
-import privacyShieldUrl from '@/profile-icons/privacy-shield.svg'
-import passwordLockUrl from '@/profile-icons/password-lock.svg'
-import passwordKeyUrl from '@/profile-icons/password-key.svg'
+import roleIconUrl from '@/assets/icons/role.svg'
+import usernameIconUrl from '@/assets/icons/username.svg'
+import emailIconUrl from '@/assets/icons/email.svg'
+import phoneIconUrl from '@/assets/icons/phone.svg'
+import privacyShieldUrl from '@/assets/icons/privacy-shield.svg'
+import passwordLockUrl from '@/assets/icons/password-lock.svg'
+import passwordKeyUrl from '@/assets/icons/password-key.svg'
 import { avatar, username, email, phone, updateProfile, clearLogin } from '@/auth/session'
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
@@ -19,6 +19,7 @@ import {
   Grid,
   House,
   Lock,
+  Management,
   Menu as MenuIcon,
   Moon,
   Sunny,
@@ -440,6 +441,7 @@ function signOut() {
   <div v-if="route.name === 'login' || route.name === 'register'" class="login-route">
     <router-view />
   </div>
+  <router-view v-else-if="route.meta.standalone" />
   <div v-else class="app-shell">
     <header class="topbar">
       <div class="topbar-brand">
@@ -477,7 +479,10 @@ function signOut() {
               </div>
               <button type="button" role="menuitem" @click="openProfile"><el-icon><User /></el-icon>简介</button>
               <button type="button" role="menuitem" @click="accountMenuOpen = false; privacyOpen = true"><el-icon aria-hidden="true"><Lock /></el-icon>隐私</button>
-              <button type="button" role="menuitem" @click="accountMenuOpen = false; settingsOpen = true"><el-icon><Setting /></el-icon>设置</button>
+              <div class="account-menu-group" role="group" aria-label="设置与管理">
+                <button type="button" role="menuitem" @click="accountMenuOpen = false; settingsOpen = true"><el-icon aria-hidden="true"><Setting /></el-icon>设置</button>
+                <button type="button" role="menuitem" @click="navigate({ name: 'user-management' })"><el-icon aria-hidden="true"><Management /></el-icon>管理</button>
+              </div>
               <button type="button" role="menuitem" class="sign-out" @click="signOut"><el-icon><SwitchButton /></el-icon>退出</button>
             </div>
           </Transition>

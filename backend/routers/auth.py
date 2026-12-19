@@ -119,3 +119,13 @@ async def mange_user(page:int,
         message="success",
         data=auth.PageResponse(users=users,total=total)
     )
+
+# 管理员创建用户api
+@router.post(path="/user/add")
+async def create_user():
+    pass
+
+# 管理员删除用户api
+router.post(path="/user/delete")
+async def delete_user():
+    pass
