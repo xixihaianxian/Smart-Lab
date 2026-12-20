@@ -137,6 +137,25 @@ async def create_user(
     )
 
 # 管理员删除用户api
-router.post(path="/user/delete")
-async def delete_user():
-    pass
+@router.post(path="/user/delete")
+async def delete_user(
+        emails:auth.DeleteUserResponse,
+        user:Row[Any]=Depends(token_validation.identity_validation),
+        database:AsyncSession=Depends(database_connection.get_db)):
+    current_admin_email=user.email
+    total=emails.total
+    if total==0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="no data"
+        )
+    else:
+        mode=emails.mode
+        result=await authenticate.delete_user(emails=emails.emails,database=database,mode=mode,current_email=current_admin_email)
+        return tools.serialization_response(
+            status=status.HTTP_200_OK,
+            message="success",
+            data={
+                "rowcount":result
+            }
+        )

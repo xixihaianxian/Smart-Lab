@@ -1,4 +1,4 @@
-from sqlalchemy import update,select,text,and_
+from sqlalchemy import update,select,text,and_,delete
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 from schemas import auth
@@ -6,7 +6,7 @@ from entity.user import Users
 from typing import Union,Any,Optional
 from utils import tools
 from fastapi import HTTPException,status
-from typing import Dict,Sequence
+from typing import Dict,Sequence,List
 from fastapi import UploadFile,File
 from schemas import auth
 
@@ -238,8 +238,65 @@ async def add_user(add_request:auth.RegisterRequest,database:AsyncSession):
             await database.refresh(user)
             return user
         except Exception as error:
+            logger.debug(f"server abnormal, {error}")
             await database.rollback()
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"server abnormal,{error}"
+                detail=f"server abnormal"
+            )
+
+# 删除用户
+async def delete_user(emails:List[auth.Email],mode:str,database:AsyncSession,current_email:str):
+    """
+    Args:
+        emails: 需要删除的用户实例
+        mode: 删除的模式fast/ordinary（批量删除/逐个删除）
+        database: 数据库实例
+        current_email: 当前管理员的email
+    """
+    # 快速批量删除
+    if mode=="fast":
+        emails=[email.email for email in emails]
+        # 排除当前管理员
+        if current_email in emails:
+            emails.remove(current_email)
+        stmt=delete(
+            Users
+        ).where(
+            Users.email.in_(emails)
+        )
+        try:
+            result=await database.execute(statement=stmt)
+            await database.commit()
+            # 返回删除的行数
+            return result.rowcount
+        except Exception as error:
+            logger.debug(f"delete user fail, {error}")
+            await database.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"delete user fail",
+            )
+    # 循环删除
+    else:
+        rowcount=0
+        try:
+            for email in emails:
+                # 跳过删除当前管理员
+                if email.email==current_email:
+                    continue
+                stmt=delete(
+                    Users
+                ).where(
+                    Users.email==email.email
+                )
+                await database.execute(statement=stmt)
+                rowcount+=1
+            await database.commit()
+            return rowcount
+        except Exception as error:
+            logger.debug(f"{email.email} delete fail, {error}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"delete user fail",
             )

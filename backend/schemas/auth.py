@@ -160,3 +160,32 @@ class PageResponse(BaseModel):
         populate_by_name=True,
         from_attributes=True
     )
+
+class Email(BaseModel):
+    email:str=Field(
+        validation_alias="email",
+        serialization_alias="email"
+    )
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True
+    )
+
+class DeleteUserResponse(BaseModel):
+    emails:List[Email]=Field(
+        validation_alias="emails",
+        serialization_alias="emails",
+    )
+    total:int=Field(
+        validation_alias="total",
+        serialization_alias="total"
+    )
+    mode:str=Field(
+        serialization_alias="model",
+        validation_alias="model",
+        default="fast"
+    )
+    model_config = ConfigDict(
+        populate_by_name=True,
+        from_attributes=True
+    )
