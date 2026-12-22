@@ -189,3 +189,38 @@ class DeleteUserResponse(BaseModel):
         populate_by_name=True,
         from_attributes=True
     )
+
+class AllUserResponse(BaseModel):
+    username:str=Field(
+        validation_alias="userName",
+        serialization_alias="userName"
+    )
+    password:Optional[str]=Field(
+        validation_alias="passWord",
+        serialization_alias="passWord",
+        default=None
+    )
+    email:str=Field(
+        validation_alias="email",
+        serialization_alias="email",
+    )
+    role:str=Field(
+        validation_alias="role",
+        serialization_alias="role",
+    )
+    phone:Optional[str]=Field(
+        validation_alias="phone",
+        serialization_alias="phone",
+    )
+    avatar:Optional[str]=Field(
+        validation_alias="avatar",
+        serialization_alias="avatar",
+    )
+    status:str=Field(
+        validation_alias="status",
+        serialization_alias="status",
+    )
+    model_config = ConfigDict(
+        populate_by_name=True,
+        from_attributes=True
+    )

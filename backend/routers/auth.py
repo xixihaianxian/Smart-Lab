@@ -159,3 +159,23 @@ async def delete_user(
                 "rowcount":result
             }
         )
+
+# 获取用户所有的数据
+@router.get(path="/fetch/all/data")
+async def get_user_all_data(
+        email:str,
+        user:Row[Any]=Depends(token_validation.identity_validation),
+        database:AsyncSession=Depends(database_connection.get_db),
+):
+    user=await authenticate.email_to_all_info(email,database)
+    response=auth.AllUserResponse.model_validate(user)
+    return tools.serialization_response(
+        status=status.HTTP_200_OK,
+        message="success",
+        data=response
+    )
+
+# 更新用户数据
+@router.put(path="/user/update")
+async def update_use():
+    pass

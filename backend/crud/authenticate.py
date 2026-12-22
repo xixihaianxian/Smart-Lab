@@ -300,3 +300,24 @@ async def delete_user(emails:List[auth.Email],mode:str,database:AsyncSession,cur
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"delete user fail",
             )
+
+# 获取除密码之外的所有数据
+async def email_to_all_info(email:str,database:AsyncSession):
+    stmt=select(
+        Users.username,
+        Users.email,
+        Users.phone,
+        Users.role,
+        Users.avatar,
+        Users.status
+    ).where(
+        Users.email==email
+    )
+    result=await database.execute(statement=stmt)
+    user=result.first()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"{email} not exists",
+        )
+    return user

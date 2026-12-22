@@ -12,6 +12,8 @@ import studentRoleIconUrl from '@/assets/icons/role-student.svg'
 import defaultRoleIconUrl from '@/assets/icons/username.svg'
 import addUserIconUrl from '@/assets/icons/user-add.svg'
 import emailIconUrl from '@/assets/icons/email.svg'
+import phoneIconUrl from '@/assets/icons/phone.svg'
+import updateUserIconUrl from '@/assets/icons/user-edit.svg'
 import passwordIconUrl from '@/assets/icons/password-lock.svg'
 import deleteUsersIconUrl from '@/assets/icons/delete-users.svg'
 import deleteFastIconUrl from '@/assets/icons/delete-fast.svg'
@@ -30,6 +32,12 @@ const pageSize = 10
 let pendingRequest
 let pendingAddUserRequest
 let pendingDeleteRequest
+let pendingUserDetailsRequest
+const updateUserOpen = ref(false)
+const updateUserLoading = ref(false)
+const updateUserError = ref('')
+const updateUserForm = ref(null)
+const updateUserAvatarInitial = computed(() => updateUserForm.value?.username?.trim().charAt(0).toLocaleUpperCase() || '访')
 const addUserOpen = ref(false)
 const addUserSaving = ref(false)
 const deleteMode = ref(false)
@@ -72,6 +80,59 @@ async function handleManagementAccess(response, result) {
     return false
   }
   return true
+}
+
+function resetUpdateUser() {
+  pendingUserDetailsRequest?.abort()
+  pendingUserDetailsRequest = undefined
+  updateUserLoading.value = false
+  updateUserError.value = ''
+  updateUserForm.value = null
+}
+
+async function openUpdateUser(row) {
+  if (!row.email || loading.value || deleteMode.value || deletingUsers.value || updateUserOpen.value) return
+
+  resetUpdateUser()
+  const request = new AbortController()
+  pendingUserDetailsRequest = request
+  updateUserOpen.value = true
+  updateUserLoading.value = true
+
+  try {
+    const params = new URLSearchParams({ email: row.email })
+    const response = await fetch(`/api/auth/fetch/all/data?${params}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+      signal: request.signal,
+    })
+    const result = await response.json().catch(() => null)
+    if (request.signal.aborted || !(await handleManagementAccess(response, result)) || request.signal.aborted) return
+    if (response.status === 404) {
+      updateUserError.value = '该用户已不存在，请刷新列表后重试。'
+      return
+    }
+    const details = result?.data
+    if (!response.ok || result?.status !== 200 || typeof details?.email !== 'string') {
+      throw new Error('User details request failed')
+    }
+
+    updateUserForm.value = {
+      username: details.userName ?? '',
+      email: details.email,
+      phone: details.phone ?? '',
+      role: details.role ?? '',
+      status: details.status == null ? '' : String(details.status),
+      avatar: details.avatar || '',
+      password: '',
+    }
+  } catch {
+    if (!request.signal.aborted) updateUserError.value = '无法加载用户资料，请关闭窗口后重试。'
+  } finally {
+    if (pendingUserDetailsRequest === request) {
+      pendingUserDetailsRequest = undefined
+      updateUserLoading.value = false
+    }
+  }
 }
 
 function focusAddUsername() {
@@ -283,6 +344,7 @@ onBeforeUnmount(() => {
   pendingRequest?.abort()
   pendingAddUserRequest?.abort()
   pendingDeleteRequest?.abort()
+  resetUpdateUser()
 })
 </script>
 
@@ -371,6 +433,16 @@ onBeforeUnmount(() => {
                     <span v-else>{{ row.status }}</span>
                   </template>
                 </el-table-column>
+                <el-table-column label="操作" width="112" align="center">
+                  <template #default="{ row }">
+                    <button class="management-update-trigger" type="button" :aria-label="`更新用户 ${row.userName || row.email}`"
+                      :disabled="loading || deleteMode || deletingUsers || updateUserOpen || !row.email"
+                      @click="openUpdateUser(row)">
+                      <img :src="updateUserIconUrl" alt="" width="16" height="16" />
+                      <span>更新</span>
+                    </button>
+                  </template>
+                </el-table-column>
               </el-table>
             </div>
           </Transition>
@@ -394,6 +466,80 @@ onBeforeUnmount(() => {
         </nav>
       </template>
     </section>
+
+    <el-dialog v-model="updateUserOpen" class="management-update-dialog" width="min(1100px, 96vw)"
+      append-to-body align-center destroy-on-close :close-on-click-modal="false" @close="resetUpdateUser">
+      <template #header="{ titleId }">
+        <div class="management-update-heading">
+          <span class="management-update-mark"><img :src="updateUserIconUrl" alt="" width="22" height="22" /></span>
+          <h2 :id="titleId">更新用户</h2>
+        </div>
+      </template>
+
+      <div v-if="updateUserLoading" class="management-update-loading" role="status">
+        <p>正在加载用户资料…</p>
+        <el-skeleton :rows="3" animated aria-hidden="true" />
+      </div>
+      <el-alert v-else-if="updateUserError" :title="updateUserError" type="error" show-icon :closable="false" />
+      <template v-else-if="updateUserForm">
+        <div class="management-update-layout">
+          <el-form :model="updateUserForm" class="management-update-form" label-position="top" size="large" @submit.prevent>
+            <div class="management-update-fields">
+              <section aria-labelledby="management-update-profile">
+                <h3 id="management-update-profile">基本资料</h3>
+                <el-form-item label="用户名">
+                  <el-input v-model="updateUserForm.username">
+                    <template #prefix><img class="management-update-field-icon" :src="defaultRoleIconUrl" alt="" /></template>
+                  </el-input>
+                </el-form-item>
+                <el-form-item label="手机号">
+                  <el-input v-model="updateUserForm.phone" type="tel" placeholder="未填写">
+                    <template #prefix><img class="management-update-field-icon" :src="phoneIconUrl" alt="" /></template>
+                  </el-input>
+                </el-form-item>
+                <el-form-item class="management-update-field-wide" label="邮箱">
+                  <el-input v-model="updateUserForm.email" type="email">
+                    <template #prefix><img class="management-update-field-icon" :src="emailIconUrl" alt="" /></template>
+                  </el-input>
+                </el-form-item>
+              </section>
+              <section class="management-update-settings" aria-labelledby="management-update-settings">
+                <h3 id="management-update-settings">账号设置</h3>
+                <el-form-item label="角色">
+                  <el-input v-model="updateUserForm.role">
+                    <template #prefix><img class="management-update-field-icon" :src="roleIcons.get(updateUserForm.role) ?? defaultRoleIconUrl" alt="" /></template>
+                  </el-input>
+                </el-form-item>
+                <el-form-item label="状态">
+                  <el-select v-model="updateUserForm.status" class="management-status-select" placeholder="请选择状态"
+                    popper-class="management-status-select-popper">
+                    <el-option label="激活" value="1" />
+                    <el-option label="禁用" value="0" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item class="management-update-field-wide" label="新密码">
+                  <el-input v-model="updateUserForm.password" type="password" autocomplete="new-password"
+                    placeholder="请输入新密码" show-password>
+                    <template #prefix><img class="management-update-field-icon" :src="passwordIconUrl" alt="" /></template>
+                  </el-input>
+                </el-form-item>
+              </section>
+            </div>
+          </el-form>
+          <aside class="management-update-identity" aria-label="用户头像">
+            <el-avatar shape="circle" :src="updateUserForm.avatar || undefined" alt="">
+              <span class="management-update-avatar-initial">{{ updateUserAvatarInitial }}</span>
+            </el-avatar>
+          </aside>
+        </div>
+      </template>
+      <template #footer>
+        <div class="management-update-footer">
+          <p v-if="updateUserForm">当前仅支持加载资料，填写的内容不会保存。</p>
+          <el-button @click="updateUserOpen = false">关闭</el-button>
+        </div>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="deleteOptionsOpen" class="management-delete-dialog"
       width="min(560px, 92vw)" append-to-body align-center :close-on-click-modal="false"
@@ -504,7 +650,10 @@ onBeforeUnmount(() => {
   text-decoration: none;
 }
 .management-back:hover { text-decoration: underline; }
-.management-page, :global(.management-add-dialog), :global(.management-delete-dialog) {
+.management-page,
+:global(.management-add-dialog),
+:global(.management-delete-dialog),
+:global(.management-update-dialog) {
   --el-color-primary: #28754e;
   --el-color-primary-light-3: #398c60;
   --el-color-primary-light-5: #79ae8e;
@@ -595,6 +744,118 @@ onBeforeUnmount(() => {
   .management-delete-methods { grid-template-columns: minmax(0, 1fr); }
   .management-delete-option { grid-template-columns: 20px 1fr; align-items: center; column-gap: 8px; }
   .management-delete-option img { grid-row: span 2; margin: 0; }
+}
+.management-update-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid #d8eadc;
+  border-radius: 8px;
+  background: #f0f7f1;
+  color: #286343;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.management-update-trigger:hover:not(:disabled) { border-color: #9ec9ac; background: #e5f2e8; }
+.management-update-trigger:disabled { opacity: .55; cursor: not-allowed; }
+.management-update-trigger img { display: block; flex: none; }
+:global(.management-update-dialog.el-dialog) {
+  --el-dialog-padding-primary: 16px;
+  --el-dialog-border-radius: 16px;
+  max-height: 92vh;
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.management-update-heading { display: flex; align-items: center; gap: 12px; }
+.management-update-heading h2 { margin: 0; color: #263e32; font-size: 21px; line-height: 1.35; }
+.management-update-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 11px;
+  background: #e8f4eb;
+}
+.management-update-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(180px, 20vw, 220px);
+  align-items: center;
+  gap: clamp(24px, 3vw, 38px);
+}
+.management-update-form { min-width: 0; }
+.management-update-identity {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  align-self: stretch;
+  min-width: 0;
+  padding: 4px 0;
+}
+.management-update-identity :deep(.el-avatar) {
+  --el-avatar-size: clamp(148px, 15vw, 172px);
+  border: 1px solid #d8eadc;
+  background: #e5f2e8;
+}
+.management-update-avatar-initial { color: #357c5c; font-size: clamp(38px, 5vw, 50px); font-weight: 700; }
+.management-update-loading p { margin: 0 0 14px; color: #506b5a; }
+.management-update-fields section {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 14px;
+  min-width: 0;
+}
+.management-update-fields h3 { grid-column: 1 / -1; margin: 0 0 8px; color: #263e32; font-size: 15px; }
+.management-update-field-wide { grid-column: auto; }
+.management-update-settings { padding-top: 8px; border-top: 1px solid #e5eee7; }
+.management-update-form :deep(.el-form-item) { margin-bottom: 9px; }
+.management-update-form :deep(.el-form-item__label) { color: #344d40; font-weight: 600; }
+.management-update-form :deep(.el-input__wrapper),
+.management-update-form :deep(.el-select__wrapper) { border-radius: 8px; }
+.management-status-select {
+  --el-border-color: #dcebe0;
+  --el-border-color-hover: #8fb89c;
+  --el-select-input-color: #506b5a;
+  --el-text-color-regular: #344d40;
+}
+.management-update-field-icon { display: block; width: 16px; height: 16px; }
+:global(.management-status-select-popper.el-popper) {
+  --el-color-primary: #28754e;
+  --el-border-color-light: #dcebe0;
+  --el-fill-color-light: #eef7ef;
+  --el-text-color-regular: #344d40;
+}
+:global(.management-status-select-popper .el-select-dropdown__item.is-selected:not(.is-hovering)) {
+  background-color: #e5f2e8;
+}
+.management-update-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e5eee7;
+  text-align: start;
+}
+.management-update-footer p { margin: 0; color: #506b5a; font-size: 13px; line-height: 1.5; }
+.management-update-footer :deep(.el-button) { margin-inline-start: auto; }
+@media (max-width: 760px) {
+  .management-update-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .management-update-identity { grid-row: 1; justify-self: end; align-self: start; padding: 0; }
+  .management-update-identity :deep(.el-avatar) { --el-avatar-size: 82px; }
+  .management-update-avatar-initial { font-size: 30px; }
+}
+@media (max-width: 560px) {
+  .management-update-fields section { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .management-update-fields section { grid-template-columns: minmax(0, 1fr); }
 }
 .management-add-icon { width: 16px; height: 16px; margin-inline-end: 6px; }
 :global(.management-add-dialog.el-dialog) {
