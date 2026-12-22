@@ -1,5 +1,5 @@
 from pydantic import BaseModel,Field,ConfigDict
-from typing import Optional,List
+from typing import Optional,List,Dict,Any
 from fastapi import UploadFile
 
 class LoginRequest(BaseModel):
@@ -219,6 +219,46 @@ class AllUserResponse(BaseModel):
     status:str=Field(
         validation_alias="status",
         serialization_alias="status",
+    )
+    model_config = ConfigDict(
+        populate_by_name=True,
+        from_attributes=True
+    )
+
+class ReviseUserResponse(BaseModel):
+    username: Optional[str] = Field(
+        validation_alias="userName",
+        serialization_alias="userName",
+        default=None
+    )
+    password: Optional[str] = Field(
+        validation_alias="passWord",
+        serialization_alias="passWord",
+        default=None
+    )
+    email: str = Field(
+        validation_alias="email",
+        serialization_alias="email",
+    )
+    role: Optional[str] = Field(
+        validation_alias="role",
+        serialization_alias="role",
+        default=None
+    )
+    phone: Optional[str] = Field(
+        validation_alias="phone",
+        serialization_alias="phone",
+        default=None
+    )
+    avatar: Optional[Dict[str,Any]] = Field(
+        validation_alias="avatar",
+        serialization_alias="avatar",
+        default=None
+    )
+    status: Optional[str] = Field(
+        validation_alias="status",
+        serialization_alias="status",
+        default=None
     )
     model_config = ConfigDict(
         populate_by_name=True,

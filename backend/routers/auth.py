@@ -176,6 +176,16 @@ async def get_user_all_data(
     )
 
 # 更新用户数据
-@router.put(path="/user/update")
-async def update_use():
-    pass
+@router.put(path="/user/revise")
+async def update_use(
+        request:auth.ReviseUserResponse,
+        user:Row[Any]=Depends(token_validation.identity_validation),
+        database:AsyncSession=Depends(database_connection.get_db)
+):
+    request=request.model_dump(exclude_none=True,exclude_unset=True)
+    result=await authenticate.revise_user(request,database)
+    return tools.serialization_response(
+        status=status.HTTP_200_OK,
+        message="success",
+        data=result
+    )

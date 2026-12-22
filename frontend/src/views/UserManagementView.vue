@@ -1,9 +1,10 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import AvatarEditor from '@/components/AvatarEditor.vue'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { clearLogin, email as currentAccountEmail } from '@/auth/session'
+import { clearLogin, email as currentAccountEmail, updateProfile } from '@/auth/session'
 import searchIconUrl from '@/assets/icons/search.svg'
 import previousPageIconUrl from '@/assets/icons/page-previous.svg'
 import nextPageIconUrl from '@/assets/icons/page-next.svg'
@@ -33,10 +34,14 @@ let pendingRequest
 let pendingAddUserRequest
 let pendingDeleteRequest
 let pendingUserDetailsRequest
+let pendingUpdateUserRequest
+let originalUpdateUser
 const updateUserOpen = ref(false)
 const updateUserLoading = ref(false)
 const updateUserError = ref('')
 const updateUserForm = ref(null)
+const updateUserSaving = ref(false)
+const updateUserAvatarFile = ref(null)
 const updateUserAvatarInitial = computed(() => updateUserForm.value?.username?.trim().charAt(0).toLocaleUpperCase() || '访')
 const addUserOpen = ref(false)
 const addUserSaving = ref(false)
@@ -88,6 +93,8 @@ function resetUpdateUser() {
   updateUserLoading.value = false
   updateUserError.value = ''
   updateUserForm.value = null
+  originalUpdateUser = undefined
+  updateUserAvatarFile.value = null
 }
 
 async function openUpdateUser(row) {
@@ -125,12 +132,91 @@ async function openUpdateUser(row) {
       avatar: details.avatar || '',
       password: '',
     }
+    originalUpdateUser = { ...updateUserForm.value }
   } catch {
     if (!request.signal.aborted) updateUserError.value = '无法加载用户资料，请关闭窗口后重试。'
   } finally {
     if (pendingUserDetailsRequest === request) {
       pendingUserDetailsRequest = undefined
       updateUserLoading.value = false
+    }
+  }
+}
+
+async function submitUpdateUser() {
+  if (!updateUserForm.value || !originalUpdateUser || updateUserLoading.value || updateUserSaving.value) return
+
+  const original = originalUpdateUser
+  // The API uses email to identify the target account, not as an editable field.
+  const body = { email: original.email }
+  for (const [field, key] of Object.entries({ username: 'userName', phone: 'phone', role: 'role', status: 'status' })) {
+    const value = (updateUserForm.value[field] ?? '').trim()
+    if (value && value !== original[field].trim()) body[key] = value
+  }
+  const password = updateUserForm.value.password
+  if (password.trim()) body.passWord = password
+
+  const avatarFile = updateUserAvatarFile.value
+  if (!avatarFile && Object.keys(body).length === 1) {
+    ElMessage.info('没有需要提交的修改。')
+    return
+  }
+
+  updateUserSaving.value = true
+  const request = new AbortController()
+  pendingUpdateUserRequest = request
+  const headers = { Authorization: `Bearer ${localStorage.getItem('token')}` }
+  let uploading = Boolean(avatarFile)
+  let avatarPath
+
+  try {
+    if (avatarFile) {
+      const uploadBody = new FormData()
+      uploadBody.append('file', avatarFile)
+      const params = new URLSearchParams({ email: original.email })
+      const uploadResponse = await fetch(`/api/upload/avatar?${params}`, {
+        method: 'PUT', headers, body: uploadBody, signal: request.signal,
+      })
+      const uploadResult = await uploadResponse.json().catch(() => null)
+      if (request.signal.aborted || !(await handleManagementAccess(uploadResponse, uploadResult)) || request.signal.aborted) return
+      avatarPath = uploadResult?.data?.filePath
+      if (!uploadResponse.ok || uploadResult?.status !== 200 || typeof avatarPath !== 'string' || !avatarPath) {
+        throw new Error('Avatar upload failed')
+      }
+      // The upload response emits data.filePath; revise reads avatar.file_path.
+      body.avatar = { ...uploadResult, file_path: avatarPath }
+      uploading = false
+    }
+
+    const response = await fetch('/api/auth/user/revise', {
+      method: 'PUT',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: request.signal,
+    })
+    const result = await response.json().catch(() => null)
+    if (request.signal.aborted || !(await handleManagementAccess(response, result)) || request.signal.aborted) return
+    if (!response.ok || result?.status !== 200) throw new Error('User update failed')
+
+    if (body.email === currentAccountEmail.value) {
+      updateProfile({
+        userName: body.userName ?? original.username,
+        email: original.email,
+        phone: body.phone ?? original.phone,
+        avatar: avatarPath ?? original.avatar,
+      })
+    }
+    updateUserOpen.value = false
+    ElMessage.success('用户信息已更新。')
+    await loadUsers(currentPage.value, appliedName.value)
+  } catch {
+    if (!request.signal.aborted) {
+      ElMessage.error(uploading ? '头像上传失败，未提交用户信息。' : '无法确认修改已保存，请检查后重试。')
+    }
+  } finally {
+    if (pendingUpdateUserRequest === request) {
+      pendingUpdateUserRequest = undefined
+      updateUserSaving.value = false
     }
   }
 }
@@ -344,6 +430,7 @@ onBeforeUnmount(() => {
   pendingRequest?.abort()
   pendingAddUserRequest?.abort()
   pendingDeleteRequest?.abort()
+  pendingUpdateUserRequest?.abort()
   resetUpdateUser()
 })
 </script>
@@ -468,7 +555,8 @@ onBeforeUnmount(() => {
     </section>
 
     <el-dialog v-model="updateUserOpen" class="management-update-dialog" width="min(1100px, 96vw)"
-      append-to-body align-center destroy-on-close :close-on-click-modal="false" @close="resetUpdateUser">
+      append-to-body align-center destroy-on-close :close-on-click-modal="false"
+      :show-close="!updateUserSaving" :close-on-press-escape="!updateUserSaving" @close="resetUpdateUser">
       <template #header="{ titleId }">
         <div class="management-update-heading">
           <span class="management-update-mark"><img :src="updateUserIconUrl" alt="" width="22" height="22" /></span>
@@ -483,7 +571,8 @@ onBeforeUnmount(() => {
       <el-alert v-else-if="updateUserError" :title="updateUserError" type="error" show-icon :closable="false" />
       <template v-else-if="updateUserForm">
         <div class="management-update-layout">
-          <el-form :model="updateUserForm" class="management-update-form" label-position="top" size="large" @submit.prevent>
+          <el-form id="management-update-form" :model="updateUserForm" :disabled="updateUserSaving"
+            class="management-update-form" label-position="top" size="large" @submit.prevent="submitUpdateUser">
             <div class="management-update-fields">
               <section aria-labelledby="management-update-profile">
                 <h3 id="management-update-profile">基本资料</h3>
@@ -497,8 +586,8 @@ onBeforeUnmount(() => {
                     <template #prefix><img class="management-update-field-icon" :src="phoneIconUrl" alt="" /></template>
                   </el-input>
                 </el-form-item>
-                <el-form-item class="management-update-field-wide" label="邮箱">
-                  <el-input v-model="updateUserForm.email" type="email">
+                <el-form-item class="management-update-field-wide" label="邮箱（不可修改）">
+                  <el-input :model-value="updateUserForm.email" type="email" readonly>
                     <template #prefix><img class="management-update-field-icon" :src="emailIconUrl" alt="" /></template>
                   </el-input>
                 </el-form-item>
@@ -512,14 +601,14 @@ onBeforeUnmount(() => {
                 </el-form-item>
                 <el-form-item label="状态">
                   <el-select v-model="updateUserForm.status" class="management-status-select" placeholder="请选择状态"
-                    popper-class="management-status-select-popper">
+                    clearable popper-class="management-status-select-popper">
                     <el-option label="激活" value="1" />
                     <el-option label="禁用" value="0" />
                   </el-select>
                 </el-form-item>
                 <el-form-item class="management-update-field-wide" label="新密码">
                   <el-input v-model="updateUserForm.password" type="password" autocomplete="new-password"
-                    placeholder="请输入新密码" show-password>
+                    placeholder="留空则不修改密码" show-password>
                     <template #prefix><img class="management-update-field-icon" :src="passwordIconUrl" alt="" /></template>
                   </el-input>
                 </el-form-item>
@@ -527,16 +616,25 @@ onBeforeUnmount(() => {
             </div>
           </el-form>
           <aside class="management-update-identity" aria-label="用户头像">
-            <el-avatar shape="circle" :src="updateUserForm.avatar || undefined" alt="">
-              <span class="management-update-avatar-initial">{{ updateUserAvatarInitial }}</span>
-            </el-avatar>
+            <AvatarEditor v-slot="{ previewUrl }" v-model="updateUserAvatarFile" :active="updateUserOpen"
+              :disabled="updateUserSaving">
+              <el-avatar shape="circle" :src="previewUrl || updateUserForm.avatar || undefined" alt="">
+                <span class="management-update-avatar-initial">{{ updateUserAvatarInitial }}</span>
+              </el-avatar>
+            </AvatarEditor>
+            <button v-if="updateUserAvatarFile" class="management-update-avatar-reset" type="button"
+              :disabled="updateUserSaving" @click="updateUserAvatarFile = null">撤销</button>
           </aside>
         </div>
       </template>
       <template #footer>
         <div class="management-update-footer">
-          <p v-if="updateUserForm">当前仅支持加载资料，填写的内容不会保存。</p>
-          <el-button @click="updateUserOpen = false">关闭</el-button>
+          <p v-if="updateUserForm">留空不修改。</p>
+          <div class="management-update-actions">
+            <el-button :disabled="updateUserSaving" @click="updateUserOpen = false">取消</el-button>
+            <el-button type="primary" native-type="submit" form="management-update-form"
+              :disabled="!updateUserForm" :loading="updateUserSaving">提交</el-button>
+          </div>
         </div>
       </template>
     </el-dialog>
@@ -798,12 +896,26 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 4px 0;
 }
+.management-update-identity { --management-avatar-size: clamp(148px, 15vw, 172px); }
+.management-update-identity :deep(.avatar-preview-wrap) { width: var(--management-avatar-size); }
 .management-update-identity :deep(.el-avatar) {
-  --el-avatar-size: clamp(148px, 15vw, 172px);
+  --el-avatar-size: var(--management-avatar-size);
+  display: flex;
   border: 1px solid #d8eadc;
   background: #e5f2e8;
 }
 .management-update-avatar-initial { color: #357c5c; font-size: clamp(38px, 5vw, 50px); font-weight: 700; }
+.management-update-avatar-reset {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #28754e;
+  font-size: 13px;
+  cursor: pointer;
+}
+.management-update-avatar-reset:hover:not(:disabled) { background: #eef7ef; }
+.management-update-avatar-reset:disabled { opacity: .6; cursor: not-allowed; }
 .management-update-loading p { margin: 0 0 14px; color: #506b5a; }
 .management-update-fields section {
   display: grid;
@@ -844,11 +956,12 @@ onBeforeUnmount(() => {
   text-align: start;
 }
 .management-update-footer p { margin: 0; color: #506b5a; font-size: 13px; line-height: 1.5; }
-.management-update-footer :deep(.el-button) { margin-inline-start: auto; }
+.management-update-actions { display: flex; margin-inline-start: auto; }
 @media (max-width: 760px) {
   .management-update-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .management-update-identity { grid-row: 1; justify-self: end; align-self: start; padding: 0; }
-  .management-update-identity :deep(.el-avatar) { --el-avatar-size: 82px; }
+  .management-update-identity { --management-avatar-size: 82px; }
+  .management-update-identity :deep(.avatar-edit-button) { min-height: 32px; padding-inline: 8px; }
   .management-update-avatar-initial { font-size: 30px; }
 }
 @media (max-width: 560px) {

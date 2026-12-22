@@ -321,3 +321,41 @@ async def email_to_all_info(email:str,database:AsyncSession):
             detail=f"{email} not exists",
         )
     return user
+
+# 修改用户接口
+async def revise_user(data:Dict[str,Any],database:AsyncSession):
+    email=data["email"]
+    # 修改数据输入格式
+    if data.get("avatar") is not None:
+        avatar=data["avatar"]["file_path"]
+        data["avatar"] = avatar
+    if data.get("password") is not None:
+        password=tools.hash_password(data["password"])
+        data["password"] = password
+    stmt=update(
+        Users
+    ).values(
+        **data
+    ).where(
+        Users.email==email
+    )
+    try:
+        result=await database.execute(statement=stmt)
+        await database.commit()
+        logger.debug(f"revise user data count is {result.rowcount}")
+        if result.rowcount==1:
+            return {
+                "email":email,
+            }
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"revise user data fail",
+            )
+    except Exception as error:
+        await database.rollback()
+        logger.debug(f"revise user data fail, {error}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"revise user data fail",
+        )
