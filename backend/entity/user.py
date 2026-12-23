@@ -33,7 +33,7 @@ class Users(base.BaseModel,base.TimeModel):
     avatar:Mapped[str]=mapped_column(
         String(255),
     )
-    status:Mapped[int]=mapped_column(
+    status:Mapped[str]=mapped_column(
         String(1),
         default="1",
         comment="1:激活,0:禁用"
