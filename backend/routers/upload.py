@@ -74,7 +74,7 @@ async def upload_file(
                 detail=f"document size limit {max_document_size}"
             )
     # 设置唯一的文件名称
-    name=secrets.token_hex(nbytes=4)
+    name=secrets.token_hex(nbytes=16)
     name=name+suffix
     file_path=root.joinpath(os.environ["UPLOAD_DIR"],name).as_posix()
     # 判断用户本来有没有头像
