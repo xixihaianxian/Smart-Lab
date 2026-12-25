@@ -1,11 +1,11 @@
 from sqlalchemy.orm import Mapped,mapped_column
-from sqlalchemy import Integer,String
+from sqlalchemy import Integer,String,BigInteger
 from . import base
 
 class Users(base.BaseModel,base.TimeModel):
     __tablename__ = "users"
     id:Mapped[int]=mapped_column(
-        Integer,
+        BigInteger,
         primary_key=True,
         autoincrement=True,
     )
