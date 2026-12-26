@@ -167,7 +167,6 @@ async function submitUpdateUser() {
   pendingUpdateUserRequest = request
   const headers = { Authorization: `Bearer ${localStorage.getItem('token')}` }
   let uploading = Boolean(avatarFile)
-  let avatarPath
 
   try {
     if (avatarFile) {
@@ -179,12 +178,11 @@ async function submitUpdateUser() {
       })
       const uploadResult = await uploadResponse.json().catch(() => null)
       if (request.signal.aborted || !(await handleManagementAccess(uploadResponse, uploadResult)) || request.signal.aborted) return
-      avatarPath = uploadResult?.data?.filePath
-      if (!uploadResponse.ok || uploadResult?.status !== 200 || typeof avatarPath !== 'string' || !avatarPath) {
+      const uploadedAvatar = uploadResult?.data
+      if (!uploadResponse.ok || uploadResult?.status !== 200 || !uploadedAvatar?.filePath) {
         throw new Error('Avatar upload failed')
       }
-      // The upload response emits data.filePath; revise reads avatar.file_path.
-      body.avatar = { ...uploadResult, file_path: avatarPath }
+      body.avatar = uploadedAvatar
       uploading = false
     }
 
@@ -196,14 +194,16 @@ async function submitUpdateUser() {
     })
     const result = await response.json().catch(() => null)
     if (request.signal.aborted || !(await handleManagementAccess(response, result)) || request.signal.aborted) return
-    if (!response.ok || result?.status !== 200) throw new Error('User update failed')
+    if (!response.ok || result?.status !== 200 || (avatarFile && !result.data?.avatar)) {
+      throw new Error('User update failed')
+    }
 
     if (body.email === currentAccountEmail.value) {
       updateProfile({
         userName: body.userName ?? original.username,
         email: original.email,
         phone: body.phone ?? original.phone,
-        avatar: avatarPath ?? original.avatar,
+        avatar: result.data?.avatar ?? original.avatar,
       })
     }
     updateUserOpen.value = false

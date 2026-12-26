@@ -9,6 +9,12 @@ from fastapi import HTTPException,status
 from typing import Dict,Sequence,List
 from fastapi import UploadFile,File
 from schemas import auth
+from pathlib import Path
+from dotenv import load_dotenv
+import os
+import shutil
+
+load_dotenv()
 
 #日志设置
 logger=tools.load_logger.logger_bar()
@@ -129,17 +135,54 @@ async def update_user(
         update_info: 需要更新的用户信息
         avatar: 更新之后的头像数据
     """
+    backend_dir = Path(__file__).resolve().parents[1]
     origin_email=user.email
     update_info=update_info.model_dump(
         exclude_none=True,
         exclude_unset=True
     )
+    # email修改标志
+    if update_info.get("email") is None:
+        email_change=False
+    else:
+        email_change=True
     # 判断avatar是否更新
     if avatar is None:
-        pass
+        # 头像没更改，但是用户email修改了
+        if email_change:
+            origin_info=await email_to_all_info(email=origin_email,database=database)
+            origin_avatar=origin_info.avatar
+            # 之前没头像，不处理
+            if origin_avatar is None:
+                pass
+            # 之前就有头像，修改目录名
+            else:
+                oneself_dir_name=tools.email_to_uuid(email=update_info["email"])
+                origin_dir_name=os.path.dirname(origin_avatar).strip("/")
+                origin_dir=backend_dir/origin_dir_name
+                oneself_dir=backend_dir / os.environ["AVATAR_DIR"] / oneself_dir_name
+                # 修改目录名称
+                origin_dir.replace(oneself_dir)
+                update_info["avatar"]="/"+oneself_dir.relative_to(backend_dir).as_posix()+"/"+os.path.basename(origin_avatar)
     else:
-        file_name=avatar["data"]["file_path"]
-        update_info["avatar"]=file_name
+        file_name=avatar["file_path"]
+        # 将头像从暂存区移动到指定位置
+        tem_path=backend_dir/file_name.lstrip("/")
+        avatar_dir=backend_dir/os.environ["AVATAR_DIR"]
+        # 创建avatar_dir
+        avatar_dir.mkdir(parents=True,exist_ok=True)
+        # 存放对应用户头像的文件夹
+        if email_change:
+            email=update_info["email"]
+        else:
+            email=origin_email
+        oneself_dir_name=tools.email_to_uuid(email=email)
+        oneself_dir=avatar_dir/oneself_dir_name
+        # 创建oneself_dir
+        oneself_dir.mkdir(parents=True,exist_ok=True)
+        avatar_path=oneself_dir/tem_path.name
+        tem_path.replace(avatar_path)
+        update_info["avatar"]="/"+avatar_path.relative_to(backend_dir).as_posix()
     stmt = update(
         Users
     ).where(
@@ -158,8 +201,29 @@ async def update_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="date not update",
         )
+    # 更新成功
     try:
         await database.commit()
+        # 删除旧的文件目录或头像（头像修改了）
+        if avatar is not None:
+            origin_avatar = avatar["origin_avatar"]
+            # 用户有原头像
+            if origin_avatar is not None:
+                old_avatar_dir = avatar_dir / tools.email_to_uuid(email=origin_email)
+                # 邮箱只改大小写时 UUID 不变，新旧头像在同一个目录。
+                if old_avatar_dir.resolve() != avatar_path.parent.resolve():
+                    shutil.rmtree(path=old_avatar_dir, ignore_errors=False)
+                else:
+                    origin_avatar_path = backend_dir / origin_avatar.lstrip("/")
+                    resolved_origin = origin_avatar_path.resolve()
+                    # 同目录时只删除旧文件，不删除新头像或其他目录的文件。
+                    if (resolved_origin.parent == avatar_path.parent.resolve()
+                            and resolved_origin != avatar_path.resolve()):
+                        try:
+                            origin_avatar_path.unlink(missing_ok=True)
+                            logger.debug("origin avatar deleted")
+                        except PermissionError:
+                            logger.error("No permission (file may be occupied or read-only)")
         return update_info
     except Exception as error:
         logger.debug(f"update user fail, {error}")
@@ -322,40 +386,87 @@ async def email_to_all_info(email:str,database:AsyncSession):
         )
     return user
 
+def admin_avatar_staging_dir(backend_dir: Path, email: str) -> Path:
+    return _avatar_account_dir(backend_dir, Path(os.environ["UPLOAD_DIR"]) / "admin-avatar", email)
+
+
+def _avatar_account_dir(backend_dir: Path, storage_dir: Path, email: str) -> Path:
+    directory = backend_dir / storage_dir / tools.email_to_uuid(email=email)
+    if directory.resolve() != directory or not directory.is_relative_to(backend_dir / "static"):
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "invalid avatar directory")
+    return directory
+
+
 # 修改用户接口
-async def revise_user(data:Dict[str,Any],database:AsyncSession):
-    email=data["email"]
-    # 修改数据输入格式
-    if data.get("avatar") is not None:
-        avatar=data["avatar"]["file_path"]
-        data["avatar"] = avatar
-    if data.get("password") is not None:
-        password=tools.hash_password(data["password"])
-        data["password"] = password
-    stmt=update(
-        Users
-    ).values(
-        **data
-    ).where(
-        Users.email==email
-    )
+async def revise_user(data: Dict[str, Any], database: AsyncSession):
+    fields = dict(data)
+    email = fields.pop("email")
+    avatar = fields.pop("avatar", None)
+    old_avatar = None
+    staged_path = None
+    saved_path = None
+    moved = False
     try:
-        result=await database.execute(statement=stmt)
+        if fields.get("password") is not None:
+            fields["password"] = tools.hash_password(fields["password"])
+
+        if avatar is not None:
+            # 锁定目标记录，旧头像以数据库中的地址为准。
+            target = (await database.execute(
+                select(Users.email, Users.avatar).where(Users.email == email).with_for_update()
+            )).one_or_none()
+            if target is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "target user not found")
+            old_avatar = target.avatar
+            backend_dir = Path(__file__).resolve().parents[1]
+            staging_dir = admin_avatar_staging_dir(backend_dir, target.email)
+            file_path = avatar["file_path"]
+            staged_path = staging_dir / Path(file_path).name
+            expected_path = "/" + staged_path.relative_to(backend_dir).as_posix()
+            if (file_path != expected_path or staged_path.suffix in {"", ".tmp"}
+                    or staged_path.is_symlink() or not staged_path.is_file()):
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid or missing staged avatar")
+
+            avatar_dir = _avatar_account_dir(backend_dir, Path(os.environ["AVATAR_DIR"]), target.email)
+            avatar_dir.mkdir(parents=True, exist_ok=True)
+            saved_path = avatar_dir / staged_path.name
+            if saved_path.exists() or saved_path.is_symlink():
+                raise HTTPException(status.HTTP_409_CONFLICT, "avatar file already exists")
+            staged_path.replace(saved_path)
+            moved = True
+            fields["avatar"] = "/" + saved_path.relative_to(backend_dir).as_posix()
+
+        if not fields:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "no user changes")
+        stmt = update(Users).where(Users.email == email).values(**fields)
+        result = await database.execute(statement=stmt)
+        if result.rowcount != 1:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "target user not found")
         await database.commit()
-        logger.debug(f"revise user data count is {result.rowcount}")
-        if result.rowcount==1:
-            return {
-                "email":email,
-            }
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"revise user data fail",
-            )
     except Exception as error:
-        await database.rollback()
-        logger.debug(f"revise user data fail, {error}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"revise user data fail",
-        )
+        try:
+            await database.rollback()
+        finally:
+            if moved:
+                try:
+                    saved_path.replace(staged_path)
+                except OSError as restore_error:
+                    logger.warning("Could not restore staged avatar: {}", restore_error)
+        if isinstance(error, HTTPException):
+            raise
+        logger.warning("Could not revise user: {}", type(error).__name__)
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "revise user data fail") from error
+
+    # 只清理该用户正式目录中的旧头像，清理失败不影响已提交的资料。
+    if old_avatar and saved_path is not None:
+        try:
+            old_path = backend_dir / old_avatar.lstrip("/")
+            if old_path.resolve() == old_path and old_path.parent == saved_path.parent and old_path != saved_path:
+                old_path.unlink(missing_ok=True)
+        except (OSError, RuntimeError, ValueError) as error:
+            logger.warning("User updated, but old avatar cleanup failed: {}", error)
+
+    response = {"email": email}
+    if saved_path is not None:
+        response["avatar"] = fields["avatar"]
+    return response

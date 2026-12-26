@@ -1,6 +1,7 @@
 from pydantic import BaseModel,Field,ConfigDict
-from typing import Optional,List,Dict,Any
+from typing import Optional,List
 from fastapi import UploadFile
+from schemas.upload import FileResponse
 
 class LoginRequest(BaseModel):
     # username:str=Field(
@@ -250,7 +251,7 @@ class ReviseUserResponse(BaseModel):
         serialization_alias="phone",
         default=None
     )
-    avatar: Optional[Dict[str,Any]] = Field(
+    avatar: Optional[FileResponse] = Field(
         validation_alias="avatar",
         serialization_alias="avatar",
         default=None

@@ -7,6 +7,7 @@ from typing import Union,Dict,Any,Optional
 from pydantic import BaseModel
 from datetime import datetime,timedelta,timezone
 from dotenv import load_dotenv
+import uuid
 
 load_dotenv()
 
@@ -115,3 +116,8 @@ def verify_password(password:str,hashed_password:str)->bool:
         hashed_password=hashed_password.encode("utf-8")
     )
     return result
+
+# 使用email生成唯一标识符
+def email_to_uuid(email:str)->str:
+    normalized=email.strip().lower()
+    return str(uuid.uuid5(uuid.NAMESPACE_URL,f"mailto:{normalized}"))

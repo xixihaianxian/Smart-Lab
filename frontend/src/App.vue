@@ -195,8 +195,16 @@ async function saveProfile() {
   profileSaving.value = true
   const token = localStorage.getItem('token')
   const selectedAvatar = avatarFile.value
+  const profile = {
+    userName: profileForm.value.username.trim(),
+    email: profileForm.value.email.trim(),
+    phone: profileForm.value.phone.trim(),
+    avatar: profileForm.value.avatar,
+  }
+  const body = { update: { userName: profile.userName, phone: profile.phone } }
+  if (profile.email !== email.value) body.update.email = profile.email
+
   try {
-    let uploadResult = null
     if (selectedAvatar) {
       const uploadBody = new FormData()
       uploadBody.append('file', selectedAvatar)
@@ -206,36 +214,26 @@ async function saveProfile() {
         body: uploadBody,
       })
       if (uploadResponse.status === 401) throw new Error('unauthorized')
-      uploadResult = await uploadResponse.json()
-      if (!uploadResponse.ok || uploadResult?.status !== 200 || !uploadResult?.data?.filePath) {
+      const uploadResult = await uploadResponse.json().catch(() => null)
+      const uploadedAvatar = uploadResult?.data
+      if (!uploadResponse.ok || uploadResult?.status !== 200 || !uploadedAvatar?.filePath) {
         throw new Error('upload')
       }
+      body.avatar = uploadedAvatar
     }
 
-    const body = {
-      update: {
-        userName: profileForm.value.username.trim(),
-        email: profileForm.value.email.trim(),
-        phone: profileForm.value.phone.trim(),
-      },
-    }
-    if (uploadResult) {
-      // Keep the complete upload response; the current backend reads data.file_path.
-      body.avatar = {
-        ...uploadResult,
-        data: { ...uploadResult.data, file_path: uploadResult.data.filePath },
-      }
-    }
     const response = await fetch('/api/auth/update/user/info', {
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
     if (response.status === 401) throw new Error('unauthorized')
-    const result = await response.json()
-    if (!response.ok || result?.status !== 200) throw new Error('update')
+    const result = await response.json().catch(() => null)
+    if (!response.ok || result?.status !== 200 || (selectedAvatar && !result.data?.avatar)) {
+      throw new Error('update')
+    }
 
-    updateProfile({ ...body.update, avatar: result.data?.avatar ?? uploadResult?.data?.filePath ?? profileForm.value.avatar })
+    updateProfile({ ...profile, avatar: result.data?.avatar ?? profile.avatar })
     profileOpen.value = false
     ElMessage.success('\u4e2a\u4eba\u8d44\u6599\u5df2\u4fdd\u5b58')
   } catch (error) {

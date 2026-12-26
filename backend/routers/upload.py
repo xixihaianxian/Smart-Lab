@@ -1,6 +1,5 @@
 from fastapi import APIRouter,File,UploadFile,HTTPException,status,Depends
 from sqlalchemy.engine import Row
-from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 import os
 from utils import tools
@@ -12,7 +11,7 @@ from tempfile import NamedTemporaryFile
 from schemas import upload
 from typing import Optional,Any
 from utils import token_validation,database_connection,load_logger,tools
-from crud import uploads
+from crud import authenticate,uploads
 
 root=Path("__file__").parent.parent
 
@@ -79,16 +78,6 @@ async def upload_file(
     file_path=root.joinpath(os.environ["UPLOAD_DIR"],name).as_posix()
     # 判断用户本来有没有头像
     avatar=await uploads.email_to_avatar(email=user.email,database=database)
-    # 用户原本有头像
-    if avatar is not None:
-        try:
-            origin_avatar=root.joinpath(avatar.strip("/"))
-            os.remove(origin_avatar)
-            logger.debug(f"origin avatar deleted")
-        except FileNotFoundError:
-            logger.debug(f"origin avatar not exist")
-        except PermissionError:
-            logger.debug(f"No permission (file may be occupied or read-only)")
     # 保存
     with open(file_path,"wb") as f:
         for chunk in file.file:
@@ -97,7 +86,7 @@ async def upload_file(
         status=status.HTTP_200_OK,
         message="success",
         data=upload.FileResponse(
-            origin_name=origin_name,
+            origin_avatar=avatar,
             size=file.size,
             file_path="/"+str(file_path),
         )
@@ -123,14 +112,8 @@ async def upload_avatar(
     if image_size is None or not 0 < image_size <= max_image_size:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid avatar image size")
 
-    try:
-        old_avatar = await uploads.email_to_avatar(email=email, database=database)
-    except NoResultFound as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="target user not found") from exc
-
-    upload_dir = (backend_dir / os.environ["UPLOAD_DIR"]).resolve()
-    if not upload_dir.is_relative_to(backend_dir / "static"):
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="invalid avatar upload directory")
+    target = await authenticate.email_to_all_info(email=email, database=database)
+    upload_dir = authenticate.admin_avatar_staging_dir(backend_dir, target.email)
     new_avatar = upload_dir / f"{secrets.token_hex(16)}{suffix}"
     staged_avatar = None
     try:
@@ -151,25 +134,11 @@ async def upload_avatar(
             except OSError:
                 logger.warning("Could not clean up staged avatar", exc_info=True)
 
-    # 新头像已写入正式位置，再尝试清理旧文件。
-    if old_avatar:
-        try:
-            old_path = backend_dir / old_avatar.lstrip("/")
-            resolved_old_path = old_path.resolve()
-            if resolved_old_path == new_avatar:
-                logger.warning("Skipped old avatar pointing to the new file")
-            elif resolved_old_path.is_relative_to(upload_dir) and resolved_old_path != upload_dir:
-                old_path.unlink(missing_ok=True)
-            else:
-                logger.warning("Skipped old avatar outside upload directory")
-        except (OSError, RuntimeError, ValueError):
-            logger.warning("New avatar uploaded, but old avatar could not be removed", exc_info=True)
-
     return tools.serialization_response(
         status=status.HTTP_200_OK,
         message="success",
         data=upload.FileResponse(
-            origin_name=origin_name,
+            origin_avatar=target.avatar,
             size=image_size,
             file_path="/" + new_avatar.relative_to(backend_dir).as_posix(),
         ),

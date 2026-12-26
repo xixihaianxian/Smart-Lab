@@ -1,6 +1,6 @@
 from fastapi import APIRouter,Depends,status,File,UploadFile
 from fastapi import HTTPException
-from schemas import auth
+from schemas import auth,upload
 from utils import database_connection,tools,token_validation
 from sqlalchemy.ext.asyncio import AsyncSession
 from crud import authenticate
@@ -71,7 +71,7 @@ async def fetch_user_info(user:Row[Any]=Depends(token_validation.token2user),dat
 @router.put(path="/update/user/info")
 async def update_user_info(
         update: auth.UserUpdateRequest,
-        avatar: Optional[Dict[str,Any]]=None,
+        avatar: Optional[upload.FileResponse]=None,
         database: AsyncSession = Depends(database_connection.get_db),
         user: Row[Any] = Depends(token_validation.token2user)
 ):
@@ -85,7 +85,7 @@ async def update_user_info(
     result=await authenticate.update_user(
         user=user,
         update_info=update,
-        avatar=avatar,
+        avatar=avatar if avatar is None else avatar.model_dump(),
         database=database
     )
     response=auth.UserUpdateResponse.model_validate(result)

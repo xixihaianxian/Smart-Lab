@@ -1,7 +1,8 @@
 from pydantic import BaseModel,Field,ConfigDict
+from typing import Optional
 
 class FileResponse(BaseModel):
-    origin_name:str=Field(serialization_alias="originName",validation_alias="originName")
+    origin_avatar:Optional[str]=Field(serialization_alias="originAvatar",validation_alias="originAvatar")
     size:int=Field(serialization_alias="size",validation_alias="size")
     file_path:str=Field(serialization_alias="filePath",validation_alias="filePath")
     model_config = ConfigDict(
