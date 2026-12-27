@@ -1,3 +1,4 @@
+from cryptography.exceptions import InvalidTag
 from sqlalchemy import update,select,text,and_,delete
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +13,7 @@ from schemas import auth
 from pathlib import Path
 from dotenv import load_dotenv
 import os
+import re
 import shutil
 
 load_dotenv()
@@ -165,6 +167,8 @@ async def update_user(
                 origin_dir.replace(oneself_dir)
                 update_info["avatar"]="/"+oneself_dir.relative_to(backend_dir).as_posix()+"/"+os.path.basename(origin_avatar)
     else:
+        if tools.decrypt_field(avatar["upload_token"]).split(",")[0]!=origin_email:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid or missing staged avatar")
         file_name=avatar["file_path"]
         # 将头像从暂存区移动到指定位置
         tem_path=backend_dir/file_name.lstrip("/")
@@ -176,6 +180,8 @@ async def update_user(
             email=update_info["email"]
         else:
             email=origin_email
+        if tools.decrypt_field(avatar["upload_token"]).split(",")[1]!=tem_path.name:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid or missing staged avatar")
         oneself_dir_name=tools.email_to_uuid(email=email)
         oneself_dir=avatar_dir/oneself_dir_name
         # 创建oneself_dir
@@ -386,8 +392,12 @@ async def email_to_all_info(email:str,database:AsyncSession):
         )
     return user
 
-def admin_avatar_staging_dir(backend_dir: Path, email: str) -> Path:
-    return _avatar_account_dir(backend_dir, Path(os.environ["UPLOAD_DIR"]) / "admin-avatar", email)
+def admin_avatar_staging_dir(backend_dir: Path) -> Path:
+    directory = backend_dir / os.environ["UPLOAD_DIR"]
+    static_dir = backend_dir / "static"
+    if directory.resolve() != directory or directory == static_dir or not directory.is_relative_to(static_dir):
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "invalid avatar upload directory")
+    return directory
 
 
 def _avatar_account_dir(backend_dir: Path, storage_dir: Path, email: str) -> Path:
@@ -419,17 +429,24 @@ async def revise_user(data: Dict[str, Any], database: AsyncSession):
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "target user not found")
             old_avatar = target.avatar
             backend_dir = Path(__file__).resolve().parents[1]
-            staging_dir = admin_avatar_staging_dir(backend_dir, target.email)
-            file_path = avatar["file_path"]
-            staged_path = staging_dir / Path(file_path).name
+            staging_dir = admin_avatar_staging_dir(backend_dir)
+            try:
+                token_email, final_name = tools.decrypt_field(avatar["upload_token"]).rsplit(",", 1)
+            except (InvalidTag, ValueError) as exc:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid avatar upload token") from exc
+            if token_email != target.email or not re.fullmatch(r"[0-9a-f]{32}\.(?!tmp$)[a-z0-9]+", final_name):
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid avatar upload token")
+
+            # 只从暂存目录和 token 里的文件名定位图片。
+            staged_path = staging_dir / final_name
             expected_path = "/" + staged_path.relative_to(backend_dir).as_posix()
-            if (file_path != expected_path or staged_path.suffix in {"", ".tmp"}
-                    or staged_path.is_symlink() or not staged_path.is_file()):
+            if (avatar["file_path"] != expected_path or staged_path.is_symlink()
+                    or not staged_path.is_file()):
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid or missing staged avatar")
 
             avatar_dir = _avatar_account_dir(backend_dir, Path(os.environ["AVATAR_DIR"]), target.email)
             avatar_dir.mkdir(parents=True, exist_ok=True)
-            saved_path = avatar_dir / staged_path.name
+            saved_path = avatar_dir / final_name
             if saved_path.exists() or saved_path.is_symlink():
                 raise HTTPException(status.HTTP_409_CONFLICT, "avatar file already exists")
             staged_path.replace(saved_path)

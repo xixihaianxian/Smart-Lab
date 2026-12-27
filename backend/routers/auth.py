@@ -182,8 +182,10 @@ async def update_use(
         user:Row[Any]=Depends(token_validation.identity_validation),
         database:AsyncSession=Depends(database_connection.get_db)
 ):
-    request=request.model_dump(exclude_none=True,exclude_unset=True)
-    result=await authenticate.revise_user(request,database)
+    data = request.model_dump(exclude={"avatar"}, exclude_none=True, exclude_unset=True)
+    if request.avatar is not None:
+        data["avatar"] = request.avatar.model_dump()
+    result = await authenticate.revise_user(data=data, database=database)
     return tools.serialization_response(
         status=status.HTTP_200_OK,
         message="success",

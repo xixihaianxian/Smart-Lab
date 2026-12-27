@@ -8,6 +8,8 @@ from pydantic import BaseModel
 from datetime import datetime,timedelta,timezone
 from dotenv import load_dotenv
 import uuid
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 load_dotenv()
 
@@ -121,3 +123,27 @@ def verify_password(password:str,hashed_password:str)->bool:
 def email_to_uuid(email:str)->str:
     normalized=email.strip().lower()
     return str(uuid.uuid5(uuid.NAMESPACE_URL,f"mailto:{normalized}"))
+
+# 加密字段
+def encrypt_field(field:str)->str:
+    key=os.environ["EMAIL_KEY"].encode("utf-8")
+    aes = AESGCM(key=key)
+    # 每次加密使用随机 nonce
+    nonce = os.urandom(12)
+    encrypted = aes.encrypt(
+        nonce,
+        field.encode("utf-8"),
+        None
+    )
+    return base64.urlsafe_b64encode(
+        nonce + encrypted
+    ).decode("utf-8")
+
+# 解密邮箱
+def decrypt_field(encrypted_field:str)->str:
+    key=os.environ["EMAIL_KEY"].encode("utf-8")
+    aes = AESGCM(key=key)
+    data = base64.urlsafe_b64decode(encrypted_field)
+    nonce = data[:12]
+    ciphertext = data[12:]
+    return aes.decrypt(nonce, ciphertext, None).decode("utf-8")

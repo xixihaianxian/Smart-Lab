@@ -82,12 +82,15 @@ async def upload_file(
     with open(file_path,"wb") as f:
         for chunk in file.file:
             f.write(chunk)
+    # 使用email加密
+    upload_token=tools.encrypt_field(field=f"{user.email},{name}")
     return tools.serialization_response(
         status=status.HTTP_200_OK,
         message="success",
         data=upload.FileResponse(
             origin_avatar=avatar,
             size=file.size,
+            upload_token=upload_token,
             file_path="/"+str(file_path),
         )
     )
@@ -113,8 +116,10 @@ async def upload_avatar(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid avatar image size")
 
     target = await authenticate.email_to_all_info(email=email, database=database)
-    upload_dir = authenticate.admin_avatar_staging_dir(backend_dir, target.email)
-    new_avatar = upload_dir / f"{secrets.token_hex(16)}{suffix}"
+    upload_dir = authenticate.admin_avatar_staging_dir(backend_dir)
+    name = f"{secrets.token_hex(16)}{suffix}"
+    new_avatar = upload_dir / name
+    upload_token = tools.encrypt_field(field=f"{target.email},{name}")
     staged_avatar = None
     try:
         upload_dir.mkdir(parents=True, exist_ok=True)
@@ -140,6 +145,7 @@ async def upload_avatar(
         data=upload.FileResponse(
             origin_avatar=target.avatar,
             size=image_size,
+            upload_token=upload_token,
             file_path="/" + new_avatar.relative_to(backend_dir).as_posix(),
         ),
     )

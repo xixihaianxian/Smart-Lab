@@ -4,6 +4,7 @@ from typing import Optional
 class FileResponse(BaseModel):
     origin_avatar:Optional[str]=Field(serialization_alias="originAvatar",validation_alias="originAvatar")
     size:int=Field(serialization_alias="size",validation_alias="size")
+    upload_token:str=Field(serialization_alias="uploadToken",validation_alias="uploadToken")
     file_path:str=Field(serialization_alias="filePath",validation_alias="filePath")
     model_config = ConfigDict(
         from_attributes=True,
