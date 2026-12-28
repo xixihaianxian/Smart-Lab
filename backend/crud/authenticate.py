@@ -324,6 +324,9 @@ async def delete_user(emails:List[auth.Email],mode:str,database:AsyncSession,cur
         database: 数据库实例
         current_email: 当前管理员的email
     """
+    # 定位
+    root=Path(__file__).parent.parent.resolve()
+    avatar=root/os.environ["AVATAR_DIR"]
     # 快速批量删除
     if mode=="fast":
         emails=[email.email for email in emails]
@@ -338,6 +341,10 @@ async def delete_user(emails:List[auth.Email],mode:str,database:AsyncSession,cur
         try:
             result=await database.execute(statement=stmt)
             await database.commit()
+            # 如果删除成功，还要删除用户对应头像目录
+            avatar_directory=map(lambda email:avatar/tools.email_to_uuid(email=email),emails)
+            for directory in avatar_directory:
+                tools.remove_directory(directory)
             # 返回删除的行数
             return result.rowcount
         except Exception as error:
@@ -363,6 +370,9 @@ async def delete_user(emails:List[auth.Email],mode:str,database:AsyncSession,cur
                 await database.execute(statement=stmt)
                 rowcount+=1
             await database.commit()
+            for email in emails:
+                directory=avatar/tools.email_to_uuid(email=email.email)
+                tools.remove_directory(directory)
             return rowcount
         except Exception as error:
             logger.debug(f"{email.email} delete fail, {error}")

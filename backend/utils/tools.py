@@ -10,6 +10,8 @@ from dotenv import load_dotenv
 import uuid
 import base64
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import shutil
+from pathlib import Path
 
 load_dotenv()
 
@@ -147,3 +149,18 @@ def decrypt_field(encrypted_field:str)->str:
     nonce = data[:12]
     ciphertext = data[12:]
     return aes.decrypt(nonce, ciphertext, None).decode("utf-8")
+
+# 删除目录
+def remove_directory(directory:Union[str,os.PathLike[str]]):
+    if isinstance(directory,str):
+        directory=Path(directory)
+    else:
+        directory=Path(os.fspath(directory))
+    if directory.exists():
+        try:
+            shutil.rmtree(directory,ignore_errors=False)
+            logger.info(f"{directory} removed")
+        except PermissionError as error:
+            logger.error(f"{directory} no permission, {error}")
+        except Exception as error:
+            logger.error(f"remove {directory} fail, {error}")

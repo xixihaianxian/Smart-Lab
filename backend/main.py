@@ -1,17 +1,11 @@
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.cors import CORSMiddleware
-import sys
 from pathlib import Path
-
-project_root=Path(__file__).parent.parent.resolve()
-if str(project_root) not in sys.path:
-    sys.path.append(str(project_root))
-
-from routers import auth,upload
+from routers import auth,upload,lab
 
 # 当前位置
-pwd=Path(__file__)
+pwd=Path(__file__).resolve()
 
 app=FastAPI()
 
@@ -28,7 +22,7 @@ app.add_middleware(
 )
 
 # 定位静态文件存放位置
-root=pwd.parent.parent
+root=pwd.parent
 static_dir=root/"static"
 # 创建static
 static_dir.mkdir(parents=True,exist_ok=True)
@@ -41,3 +35,4 @@ app.mount(
 # 注册路由
 app.include_router(router=auth.router)
 app.include_router(router=upload.router)
+app.include_router(router=lab.router)
