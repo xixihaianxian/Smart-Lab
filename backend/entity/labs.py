@@ -1,8 +1,7 @@
 from . import base
 from sqlalchemy.orm import Mapped,mapped_column
-from sqlalchemy import Integer,String,Time,Text,BigInteger,DateTime,ForeignKey,Index
-from datetime import time
-from datetime import datetime
+from sqlalchemy import Integer,String,Time,Text,BigInteger,DateTime,ForeignKey,Index,Date
+from datetime import datetime,date,time
 
 # 实验室表
 class Labs(base.BaseModel):
@@ -112,6 +111,11 @@ class LaboratorySchedules(base.BaseModel,base.TimeModel):
             column="labs.id",
             ondelete="CASCADE",
         ),
+        unique=True,
+        nullable=False,
+    )
+    schedule_date:Mapped[date]=mapped_column(
+        Date,
         unique=True,
         nullable=False,
     )

@@ -10,7 +10,7 @@ const router = createRouter({
     {
       path: '/labs',
       name: 'labs',
-      component: () => import('../views/WorkspaceView.vue'),
+      component: () => import('../views/LabsView.vue'),
       meta: { title: '实验室预约' },
     },
     {
