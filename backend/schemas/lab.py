@@ -45,3 +45,26 @@ class LabDisplayResponse(BaseModel):
         populate_by_name=True,
         from_attributes=True
     )
+
+# 实验室信息展示请求
+class LabDisplayRequest(BaseModel):
+    keyword:Optional[str]=Field(serialization_alias="keyWord",validation_alias="keyWord",default=None)
+    current_datetime:date=Field(serialization_alias="currentDateTime",validation_alias="currentDateTime")
+    model_config = ConfigDict(
+        populate_by_name=True,
+        from_attributes=True,
+    )
+
+# 实验室添加请求
+class LabAddRequest(BaseModel):
+    lab_name:str=Field(serialization_alias="labName",validation_alias="labName")
+    location:str=Field(serialization_alias="location",validation_alias="location")
+    capacity:int=Field(serialization_alias="capacity",validation_alias="capacity")
+    open_time:time=Field(serialization_alias="openTime",validation_alias="openTime")
+    close_time:time=Field(serialization_alias="closeTime",validation_alias="closeTime")
+    description:Optional[str]=Field(serialization_alias="description",validation_alias="description")
+    status:str=Field(serialization_alias="status",validation_alias="status")
+    model_config = ConfigDict(
+        from_attributes=True,
+        populate_by_name=True,
+    )

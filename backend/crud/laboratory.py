@@ -3,8 +3,9 @@ from sqlalchemy.engine import Row
 from sqlalchemy import select,func
 from typing import Optional
 from entity import labs
+from schemas import lab as laboratory_schema
 
-async def fetch_lab_directory(page,page_size,key:Optional[str],database:AsyncSession):
+async def fetch_lab_directory(page,page_size,request:laboratory_schema.LabDisplayRequest,database:AsyncSession):
     schedules = (
         select(
             labs.LaboratorySchedules.lab_id,
@@ -17,16 +18,16 @@ async def fetch_lab_directory(page,page_size,key:Optional[str],database:AsyncSes
         .where(
             func.datediff(
                 labs.LaboratorySchedules.schedule_date,
-                func.current_date()
+                request.current_datetime, # 用户选中的时间
             ).between(0, 2)
         )
         .cte("schedules")
     )
-    if key is not None:
+    if request.keyword is not None:
         stmt = (
             select(labs.Labs, schedules)
             .outerjoin(schedules, labs.Labs.id == schedules.c.lab_id)
-            .where(labs.Labs.lab_name.like(f"%{key}%"))
+            .where(labs.Labs.lab_name.like(f"%{request.keyword}%"))
             .limit(page_size)
             .offset((page-1)*page_size)
         )

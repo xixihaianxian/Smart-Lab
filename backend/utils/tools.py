@@ -5,7 +5,7 @@ from . import load_logger
 import bcrypt
 from typing import Union,Dict,Any,Optional
 from pydantic import BaseModel
-from datetime import datetime,timedelta,timezone
+from datetime import date,datetime,timedelta,timezone,time
 from dotenv import load_dotenv
 import uuid
 import base64
@@ -22,6 +22,8 @@ jwt_algorithm=os.environ["JWT_ALGORITHM"]
 
 # 获取日志
 logger=load_logger.logger_bar()
+
+LAB_TIMEZONE = timezone(timedelta(hours=8), "Asia/Shanghai")
 
 # 登录yaml配置文件
 def load_yaml(path:Union[str,os.PathLike[str]]):
@@ -71,7 +73,7 @@ def create_access_token(user_id:int)->str:
         jwt token
     """
     logger.debug(f"create access token {user_id}")
-    expire=datetime.now(tz=timezone.utc)+timedelta(hours=expire_hours)
+    expire=datetime.now(tz=LAB_TIMEZONE)+timedelta(hours=expire_hours)
     # 将过期时间转化为时间戳
     expire=expire.timestamp()
     payload={
@@ -164,3 +166,34 @@ def remove_directory(directory:Union[str,os.PathLike[str]]):
             logger.error(f"{directory} no permission, {error}")
         except Exception as error:
             logger.error(f"remove {directory} fail, {error}")
+
+def status_judgment(
+    start_time: Optional[time],
+    close_time: Optional[time],
+    notice_status: Optional[str],
+    default_status: str,
+    *,
+    schedule_date: Optional[date] = None,
+    now: Optional[datetime] = None,
+) -> str:
+    """按北京时间判断状态，开放区间包含起止时刻。
+
+    schedule_date 仅用于区分有无排班，不参与日期比较。
+    无时区的 now 视为北京时间。
+    """
+    scheduled_status = (notice_status or "").strip() or "closed"
+    before_open_status = scheduled_status if schedule_date is not None else "closed"
+    if start_time is None or close_time is None:
+        return before_open_status
+    # 获取当前时间日期
+    if now is None:
+        now = datetime.now(LAB_TIMEZONE)
+    elif now.utcoffset() is not None:
+        now = now.astimezone(LAB_TIMEZONE)
+    # 更新状态
+    current_time = now.time()
+    if current_time < start_time:
+        return before_open_status
+    if current_time > close_time:
+        return "closed"
+    return default_status

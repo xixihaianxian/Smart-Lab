@@ -1,7 +1,7 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Check, Clock, Document, Location, Minus, Tools, User } from '@element-plus/icons-vue'
+import { Aim, Check, Clock, Document, Location, Minus, Tools, User } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { clearLogin } from '@/auth/session'
 import labIcon from '@/assets/icons/lab-flask.svg'
@@ -24,8 +24,59 @@ const loading = ref(true)
 const error = ref('')
 const searchKey = ref('')
 const appliedKey = ref('')
+const dateWindow = ref(getDateWindow())
+const selectedDate = ref(dateWindow.value[0])
+const calendarRef = ref(null)
+const calendarVersion = ref(0)
+const displayedLabs = computed(() => labs.value.map(({ lab, notice }) => ({
+  lab,
+  schedule: describeSchedule(lab, notice?.scheduleDate === selectedDate.value ? notice : null),
+})))
 let request
 let retryLoad
+
+function dateKey(date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function getDateWindow(now = new Date()) {
+  return [0, 1, 2].map((offset) => {
+    const date = new Date(now)
+    date.setDate(date.getDate() + offset)
+    return dateKey(date)
+  })
+}
+
+function disableDate(date) {
+  return !dateWindow.value.includes(dateKey(date))
+}
+
+function selectDate(value) {
+  dateWindow.value = getDateWindow()
+  const nextDate = dateWindow.value.includes(value) ? value : dateWindow.value[0]
+  if (nextDate === selectedDate.value) return
+
+  selectedDate.value = nextDate
+  request?.abort()
+  page.value = 1
+  labs.value = []
+  return loadLabs(1, appliedKey.value)
+}
+
+function onCalendarVisibility(visible) {
+  if (visible) selectDate(selectedDate.value)
+}
+
+async function goToToday() {
+  selectDate(dateKey(new Date()))
+  // Recreate the panel to reset its month/year view even if today was already selected.
+  calendarVersion.value += 1
+  await nextTick()
+  calendarRef.value?.focus()
+  calendarRef.value?.handleOpen()
+}
 
 function formatTime(time) {
   return time.slice(0, 5)
@@ -62,20 +113,24 @@ function turnPage(step) {
   return loadLabs(page.value + step, appliedKey.value, { paging: true })
 }
 
-async function loadLabs(nextPage = 1, key = appliedKey.value, { paging = false } = {}) {
-  if (request || nextPage < 1) return
+async function loadLabs(nextPage = 1, key = appliedKey.value, { paging = false, date = selectedDate.value } = {}) {
+  if ((request && !request.signal.aborted) || nextPage < 1) return
   const controller = new AbortController()
   const token = localStorage.getItem('token')
   request = controller
-  retryLoad = () => loadLabs(nextPage, key, { paging })
+  retryLoad = () => loadLabs(nextPage, key, { paging, date })
   loading.value = true
   error.value = ''
 
   try {
     const params = new URLSearchParams({ page: nextPage, page_size: pageSize })
-    if (key) params.set('key', key)
     const response = await fetch(`/api/lab/display?${params}`, {
-      headers: { Authorization: `Bearer ${token}` },
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ keyWord: key || null, currentDateTime: date }),
       signal: controller.signal,
     })
     if (controller.signal.aborted || localStorage.getItem('token') !== token) return
@@ -105,7 +160,7 @@ async function loadLabs(nextPage = 1, key = appliedKey.value, { paging = false }
       return
     }
 
-    labs.value = entries.map(({ lab, notice }) => ({ lab, schedule: describeSchedule(lab, notice) }))
+    labs.value = entries
     page.value = nextPage
     appliedKey.value = key
   } catch {
@@ -124,6 +179,40 @@ onBeforeUnmount(() => request?.abort())
 
 <template>
   <section class="labs-page" aria-labelledby="labs-directory-title" :aria-busy="loading">
+    <div class="labs-date-bar" @selectstart.prevent>
+      <label class="labs-date-label" for="labs-reservation-date">预约时间</label>
+      <el-date-picker
+        :key="calendarVersion"
+        ref="calendarRef"
+        id="labs-reservation-date"
+        class="labs-date-picker"
+        :model-value="selectedDate"
+        type="date"
+        format="YYYY 年 MM 月 DD 日"
+        value-format="YYYY-MM-DD"
+        popper-class="labs-date-popper"
+        placement="bottom-end"
+        :disabled-date="disableDate"
+        :editable="false"
+        :clearable="false"
+        @update:model-value="selectDate"
+        @visible-change="onCalendarVisibility"
+      >
+        <template #sidebar="{ class: sidebarClass }">
+          <div :class="sidebarClass">
+            <button
+              type="button"
+              class="labs-calendar-today"
+              aria-label="回到今天"
+              title="回到今天"
+              @click="goToToday"
+            >
+              <el-icon aria-hidden="true"><Aim /></el-icon>
+            </button>
+          </div>
+        </template>
+      </el-date-picker>
+    </div>
     <div class="labs-toolbar">
       <h1 id="labs-directory-title">实验室列表</h1>
       <form class="labs-search" role="search" aria-label="搜索实验室" @submit.prevent="searchLabs">
@@ -180,7 +269,11 @@ onBeforeUnmount(() => request?.abort())
           </tr>
         </thead>
         <tbody>
-          <tr v-for="({ lab, schedule }, index) in labs" :key="`${page}-${index}`">
+          <tr
+            v-for="({ lab, schedule }, index) in displayedLabs"
+            :key="`${page}-${index}`"
+            :class="`lab-row--${schedule.tone}`"
+          >
             <th scope="row">
               <div class="lab-name">{{ lab.labName }}</div>
             </th>
@@ -225,9 +318,9 @@ onBeforeUnmount(() => request?.abort())
             </td>
             <td>
               <span v-if="schedule.start && schedule.end" class="lab-time-range">
-                <time :datetime="schedule.start">{{ schedule.start }}</time>
+                <time class="lab-time-start" :datetime="schedule.start">{{ schedule.start }}</time>
                 <span class="lab-time-divider">–</span>
-                <time :datetime="schedule.end">{{ schedule.end }}</time>
+                <time class="lab-time-end" :datetime="schedule.end">{{ schedule.end }}</time>
               </span>
               <span v-else class="lab-muted">—</span>
             </td>
@@ -274,6 +367,125 @@ onBeforeUnmount(() => request?.abort())
   color: var(--lab-ink);
   padding-bottom: 12px;
 }
+.labs-date-bar {
+  --labs-date-height: 38px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 8px;
+  margin-bottom: 12px;
+}
+.labs-date-label {
+  display: inline-flex;
+  align-items: center;
+  height: var(--labs-date-height);
+  color: var(--lab-muted);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+}
+.labs-date-bar :deep(.labs-date-picker.el-input) {
+  --el-input-height: var(--labs-date-height);
+  width: min(176px, 100%);
+  min-width: 0;
+  height: var(--labs-date-height);
+}
+.labs-date-bar :deep(.el-input__wrapper) {
+  align-items: center;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+.labs-date-bar :deep(.el-input__wrapper:focus-within) {
+  box-shadow: none;
+}
+.labs-date-bar :deep(.el-input__inner) {
+  color: var(--lab-ink);
+  cursor: pointer;
+  caret-color: transparent;
+}
+:global(#app .labs-date-picker .el-input__inner) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.labs-date-bar :deep(.el-input__wrapper:focus-within .el-input__icon) { color: #173e2d; }
+.labs-date-bar :deep(.el-input__icon) { color: var(--lab-green); }
+:global(.labs-date-popper) {
+  --el-color-primary: #205d40;
+  --el-color-primary-light-9: #eaf5ee;
+  border-radius: 14px;
+  box-shadow: 0 10px 26px #1b3a2d1a;
+}
+:global(.labs-date-popper .el-date-picker.has-sidebar) {
+  width: min(322px, calc(100vw - 24px));
+  border-radius: inherit;
+}
+:global(.labs-date-popper .el-date-picker__header-label) {
+  color: #1b3a2d;
+  font-weight: 650;
+}
+:global(.labs-date-popper .el-picker-panel__body-wrapper) { display: flex; flex-direction: column; }
+:global(.labs-date-popper .el-picker-panel__sidebar) {
+  position: static;
+  order: 1;
+  width: auto;
+  padding: 8px 12px;
+  border: 0;
+  border-top: 1px solid #dce9df;
+}
+:global(.labs-date-popper .el-picker-panel__sidebar + .el-picker-panel__body) { margin: 0; }
+:global(.labs-date-popper .el-date-picker .el-picker-panel__content) { width: auto; }
+:global(.labs-date-popper .el-date-table td .el-date-table-cell) {
+  height: 34px;
+  padding: 1px 0;
+}
+:global(.labs-date-popper .el-date-table td .el-date-table-cell__text) {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+  line-height: 32px;
+}
+:global(.labs-date-popper .el-date-table td:not(.disabled) .el-date-table-cell__text) {
+  background: #e4f3e9;
+  color: #286748;
+  font-weight: 650;
+}
+:global(.labs-date-popper .el-date-table td:not(.disabled):hover .el-date-table-cell__text) {
+  background: #cfe9d9;
+}
+:global(.labs-date-popper .el-date-table td.current:not(.disabled) .el-date-table-cell__text) {
+  background: #205d40;
+  color: #fff;
+}
+:global(.labs-date-popper .el-date-table td.disabled .el-date-table-cell) { background: transparent; }
+:global(.labs-date-popper .el-date-table td.disabled .el-date-table-cell__text) {
+  background: #edf0ee;
+  color: #69756e;
+}
+:global(.labs-date-popper .el-date-table td:not(.disabled):focus-visible .el-date-table-cell__text) {
+  outline: 2px solid #28754e;
+  outline-offset: 1px;
+}
+.labs-calendar-today {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: #eaf5ee;
+  color: #286748;
+  font-size: 18px;
+  cursor: pointer;
+}
+.labs-calendar-today:hover { background: #daeee0; color: #225b3d; }
+.labs-calendar-today:focus-visible { outline: 2px solid #28754e; outline-offset: 2px; }
 .labs-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -334,8 +546,18 @@ onBeforeUnmount(() => request?.abort())
 .lab-table :is(th, td) { padding: 12px clamp(10px, 1.5cqi, 18px); text-align: start; vertical-align: middle; }
 .lab-table thead th { background: #edf5ef; color: var(--lab-green); font-weight: 700; }
 .lab-table tbody :is(th, td) { border-top: 1px solid var(--lab-line); }
-.lab-table tbody tr:nth-child(even) { background: #fbfdfa; }
-.lab-table tbody tr:hover, .lab-table tbody tr:focus-within { background: #f3f9f4; }
+.lab-table tbody tr {
+  background-image: linear-gradient(var(--lab-row-highlight), var(--lab-row-highlight));
+  background-position: left center;
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition: background-size 220ms ease-out;
+}
+.lab-table tbody tr:nth-child(even) { background-color: #fbfdfa; }
+.lab-row--open { --lab-row-highlight: #f3f9f4; }
+.lab-row--notice { --lab-row-highlight: #fdf6e6; }
+.lab-row--closed { --lab-row-highlight: #f0f2f1; }
+.lab-table tbody tr:is(:hover, :focus-within) { background-size: 100% 100%; }
 .lab-table .lab-capacity { text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lab-table .lab-poster-cell { padding-inline: 12px; text-align: center; }
 .lab-table .lab-status { padding-inline: 8px; text-align: center; overflow-wrap: anywhere; }
@@ -377,9 +599,9 @@ onBeforeUnmount(() => request?.abort())
   line-height: 1.3;
 }
 .lab-badge .el-icon { flex: none; font-size: 13px; }
-.lab-badge--open { color: var(--lab-green); background: var(--lab-wash); }
-.lab-badge--notice { color: #82521b; background: #f9eed9; }
-.lab-badge--closed { color: #526059; background: #edf0ee; }
+.lab-badge--open { color: var(--lab-green); background: #d9eddf; }
+.lab-badge--notice { color: #82521b; background: #f5e6c4; }
+.lab-badge--closed { color: #526059; background: #e0e5e2; }
 .lab-description {
   display: flex;
   align-items: center;
@@ -422,16 +644,14 @@ onBeforeUnmount(() => request?.abort())
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--lab-line);
-  border-radius: 8px;
-  background: var(--lab-wash);
-  color: var(--lab-ink);
   font-size: 14px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.lab-time-range time { padding: 4px 7px; border-radius: 6px; }
+.lab-time-start { background: #e2f2e7; color: #245f42; }
+.lab-time-end { background: #faeedc; color: #784d20; }
 .lab-time-divider { color: var(--lab-muted); font-weight: 400; }
 .labs-feedback {
   display: flex;

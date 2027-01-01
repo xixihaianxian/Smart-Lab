@@ -281,7 +281,7 @@ function signOut() {
       </div>
 
       <div class="topbar-right">
-        <span v-if="showDate" class="today"><el-icon><Sunny /></el-icon>{{ today }}</span>
+        <span v-if="showDate" class="topbar-date"><el-icon><Sunny /></el-icon>{{ today }}</span>
         <span v-if="showDate" class="topbar-divider"></span>
         <div class="account-area" @mouseenter="accountMenuOpen = true" @mouseleave="accountMenuOpen = false" @keydown.esc.stop="closeAccountMenuOnEscape" @focusout="(event) => { if (!event.currentTarget.contains(event.relatedTarget)) accountMenuOpen = false }">
           <button ref="accountButtonRef" class="account-link" type="button" aria-haspopup="menu" :aria-expanded="accountMenuOpen" aria-controls="account-menu" @click="accountMenuOpen = true" @keydown.down.prevent="accountMenuOpen = true" @focus="accountMenuOpen = true">
@@ -357,7 +357,7 @@ function signOut() {
 
       <main class="main-content" id="main-content">
         <div class="content-wrap">
-          <div class="content-topline">
+          <div v-if="!route.meta.hideContentTopline" class="content-topline">
             <span class="breadcrumb">工作空间 <span>/</span> {{ route.meta.title || '工作台' }}</span>
             <span class="topline-label"><span class="status-dot"></span> 空间预约服务</span>
           </div>

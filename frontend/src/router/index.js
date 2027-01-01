@@ -11,7 +11,7 @@ const router = createRouter({
       path: '/labs',
       name: 'labs',
       component: () => import('../views/LabsView.vue'),
-      meta: { title: '实验室预约' },
+      meta: { title: '实验室预约', hideContentTopline: true },
     },
     {
       path: '/reservations',
