@@ -2,6 +2,7 @@ from . import base
 from sqlalchemy.orm import Mapped,mapped_column
 from sqlalchemy import Integer,String,Time,Text,BigInteger,DateTime,ForeignKey,Index,Date
 from datetime import datetime,date,time
+from typing import Optional
 
 # 实验室表
 class Labs(base.BaseModel):
@@ -34,7 +35,7 @@ class Labs(base.BaseModel):
         Text,
         nullable=False
     )
-    poster:Mapped[str]=mapped_column(
+    poster:Mapped[Optional[str]]=mapped_column(
         String(255),
     )
     status:Mapped[str]=mapped_column(

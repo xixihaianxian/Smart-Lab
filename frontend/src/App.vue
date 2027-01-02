@@ -50,6 +50,8 @@ const showDate = ref(localStorage.getItem('showDate') !== 'false')
 const profileForm = ref({ username: '', email: '', phone: '', avatar: '' })
 const profileFormRef = ref()
 const accountButtonRef = ref()
+const sidebarInnerRef = ref(null)
+const sidebarNotchStyle = ref(null)
 
 watch(privacyOpen, (open) => {
   if (open) return
@@ -124,6 +126,32 @@ watch(
     accountMenuOpen.value = false
   },
 )
+
+function updateSidebarNotch() {
+  const sidebar = sidebarInnerRef.value
+  const active = sidebar?.querySelector('.nav-item[aria-current="page"]')
+  if (!active) {
+    sidebarNotchStyle.value = null
+    return
+  }
+
+  const row = active.getBoundingClientRect()
+  if (!row.height) return
+  sidebarNotchStyle.value = {
+    '--sidebar-notch-top': `${row.top - sidebar.getBoundingClientRect().top}px`,
+    '--sidebar-notch-height': `${row.height}px`,
+  }
+}
+
+watch(() => route.path, updateSidebarNotch, { flush: 'post' })
+watch(sidebarInnerRef, (sidebar, _, onCleanup) => {
+  updateSidebarNotch()
+  if (!sidebar) return
+  const observer = new ResizeObserver(updateSidebarNotch)
+  observer.observe(sidebar)
+  for (const nav of sidebar.querySelectorAll('.side-nav')) observer.observe(nav)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
 
 function navigate(path) {
   mobileMenuOpen.value = false
@@ -312,7 +340,8 @@ function signOut() {
 
     <div class="shell-body">
       <aside class="sidebar" aria-label="侧边导航">
-        <div class="sidebar-inner">
+        <div ref="sidebarInnerRef" class="sidebar-inner">
+          <span v-if="sidebarNotchStyle" class="sidebar-notch" :style="sidebarNotchStyle" aria-hidden="true"></span>
           <p class="menu-caption">工作空间</p>
           <nav class="side-nav" aria-label="主导航">
             <button

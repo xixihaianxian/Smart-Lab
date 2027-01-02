@@ -1,7 +1,7 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Aim, Check, Clock, Document, Location, Minus, Tools, User } from '@element-plus/icons-vue'
+import { Aim, Check, Clock, Delete, Document, Location, Minus, Plus, Tools, User, ZoomIn } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { clearLogin } from '@/auth/session'
 import labIcon from '@/assets/icons/lab-flask.svg'
@@ -9,6 +9,7 @@ import defaultLabPoster from '@/assets/icons/default-lab-poster.svg'
 import searchIcon from '@/assets/icons/search.svg'
 import previousIcon from '@/assets/icons/page-previous.svg'
 import nextIcon from '@/assets/icons/page-next.svg'
+import LabAddDialog from '@/components/LabAddDialog.vue'
 
 const router = useRouter()
 const pageSize = 10
@@ -20,10 +21,19 @@ const statusLabels = new Map([
 const statusIcons = { open: Check, notice: Tools, closed: Minus }
 const page = ref(1)
 const labs = ref([])
+const posterStates = reactive(new WeakMap())
+const posterPreviewUrl = ref('')
 const loading = ref(true)
 const error = ref('')
 const searchKey = ref('')
 const appliedKey = ref('')
+const canManageLabs = ref(false)
+const addLabOpen = ref(false)
+const deleteMode = ref(false)
+const selectedLabIds = ref(new Set())
+const deletingLabs = ref(false)
+const hasDeletableLabs = computed(() => labs.value.some(({ lab }) => isDeletableLabId(lab.id)))
+const roleRequest = new AbortController()
 const dateWindow = ref(getDateWindow())
 const selectedDate = ref(dateWindow.value[0])
 const calendarRef = ref(null)
@@ -34,6 +44,7 @@ const displayedLabs = computed(() => labs.value.map(({ lab, notice }) => ({
 })))
 let request
 let retryLoad
+let deleteRequest
 
 function dateKey(date) {
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -54,6 +65,7 @@ function disableDate(date) {
 }
 
 function selectDate(value) {
+  if (deleteMode.value || deletingLabs.value) return
   dateWindow.value = getDateWindow()
   const nextDate = dateWindow.value.includes(value) ? value : dateWindow.value[0]
   if (nextDate === selectedDate.value) return
@@ -82,10 +94,12 @@ function formatTime(time) {
   return time.slice(0, 5)
 }
 
-function showDefaultPoster({ currentTarget }) {
-  if (currentTarget.getAttribute('src') === defaultLabPoster) return
-  currentTarget.alt = '默认海报'
-  currentTarget.src = defaultLabPoster
+function posterUrl(lab) {
+  return posterStates.get(lab) === 'failed' ? '' : lab.poster?.trim() || ''
+}
+
+function updatePosterState(lab, state) {
+  if (posterUrl(lab)) posterStates.set(lab, state)
 }
 
 function describeSchedule(lab, notice) {
@@ -101,6 +115,7 @@ function describeSchedule(lab, notice) {
 }
 
 function searchLabs() {
+  if (deleteMode.value || deletingLabs.value) return
   return loadLabs(1, searchKey.value.trim())
 }
 
@@ -110,15 +125,113 @@ function resetSearch() {
 }
 
 function turnPage(step) {
+  if (deletingLabs.value) return
   return loadLabs(page.value + step, appliedKey.value, { paging: true })
 }
 
-async function loadLabs(nextPage = 1, key = appliedKey.value, { paging = false, date = selectedDate.value } = {}) {
+function refreshLabsAfterAdd() {
+  request?.abort()
+  return loadLabs(1, appliedKey.value)
+}
+
+function isDeletableLabId(id) {
+  return Number.isSafeInteger(id) && id > 0
+}
+
+function enterDeleteMode() {
+  if (!canManageLabs.value || loading.value || deletingLabs.value || !hasDeletableLabs.value) return
+  selectedLabIds.value.clear()
+  deleteMode.value = true
+}
+
+function exitDeleteMode() {
+  deleteMode.value = false
+  selectedLabIds.value.clear()
+}
+
+function selectLabForDeletion(id, checked) {
+  if (!deleteMode.value || loading.value || deletingLabs.value || !isDeletableLabId(id)) return
+  if (checked) selectedLabIds.value.add(id)
+  else selectedLabIds.value.delete(id)
+}
+
+async function deleteSelectedLabs() {
+  if (!canManageLabs.value || !deleteMode.value || loading.value || deletingLabs.value || !selectedLabIds.value.size) return
+  const token = localStorage.getItem('token')
+  if (!token) {
+    ElMessage.warning('请先登录。')
+    return router.replace({ name: 'login' })
+  }
+
+  const controller = new AbortController()
+  deleteRequest = controller
+  deletingLabs.value = true
+  try {
+    const response = await fetch('/api/lab/delete', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: [...selectedLabIds.value] }),
+      signal: controller.signal,
+    })
+    const result = await response.json().catch(() => null)
+    if (controller.signal.aborted || localStorage.getItem('token') !== token) return
+    if (response.status === 403 || (response.status === 401 && result?.detail === 'user role not accepted')) {
+      canManageLabs.value = false
+      exitDeleteMode()
+      ElMessage.warning('只有管理员可以删除实验室。')
+      return
+    }
+    if (response.status === 401) {
+      canManageLabs.value = false
+      exitDeleteMode()
+      clearLogin()
+      ElMessage.warning('登录已失效，请重新登录。')
+      await router.replace({ name: 'login' })
+      return
+    }
+    if (!response.ok || result?.status !== 200) {
+      ElMessage.error('删除实验室失败，请稍后重试。')
+      return
+    }
+
+    exitDeleteMode()
+    const count = result.data?.count
+    if (count === 0) ElMessage.warning('没有删除任何实验室，列表将刷新。')
+    else ElMessage.success(Number.isInteger(count) && count > 0 ? `已删除 ${count} 间实验室。` : '删除请求已完成。')
+    await loadLabs(1, appliedKey.value, { warnOnEmpty: false })
+  } catch {
+    if (!controller.signal.aborted) ElMessage.error('无法确认删除结果，请刷新列表后重试。')
+  } finally {
+    deleteRequest = undefined
+    deletingLabs.value = false
+  }
+}
+
+async function checkLabManagementPermission() {
+  const token = localStorage.getItem('token')
+  if (!token) return
+
+  try {
+    const response = await fetch('/api/auth/user', {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: roleRequest.signal,
+    })
+    if (!response.ok) return
+    const result = await response.json()
+    if (!roleRequest.signal.aborted && localStorage.getItem('token') === token) {
+      canManageLabs.value = result?.status === 200 && result.data?.role === 'admin'
+    }
+  } catch {
+    // Keep management actions hidden when the role cannot be verified.
+  }
+}
+
+async function loadLabs(nextPage = 1, key = appliedKey.value, { paging = false, date = selectedDate.value, warnOnEmpty = true } = {}) {
   if ((request && !request.signal.aborted) || nextPage < 1) return
   const controller = new AbortController()
   const token = localStorage.getItem('token')
   request = controller
-  retryLoad = () => loadLabs(nextPage, key, { paging, date })
+  retryLoad = () => loadLabs(nextPage, key, { paging, date, warnOnEmpty })
   loading.value = true
   error.value = ''
 
@@ -135,6 +248,9 @@ async function loadLabs(nextPage = 1, key = appliedKey.value, { paging = false, 
     })
     if (controller.signal.aborted || localStorage.getItem('token') !== token) return
     if (response.status === 401) {
+      canManageLabs.value = false
+      addLabOpen.value = false
+      exitDeleteMode()
       clearLogin()
       ElMessage.warning('登录已失效，请重新登录。')
       await router.replace({ name: 'login' })
@@ -154,7 +270,7 @@ async function loadLabs(nextPage = 1, key = appliedKey.value, { paging = false, 
         page.value = 1
         appliedKey.value = key
       }
-      if (paging || !key) {
+      if (warnOnEmpty && (paging || !key)) {
         ElMessage.warning(nextPage < page.value ? '上一页没有数据。' : '没有更多数据了。')
       }
       return
@@ -173,54 +289,64 @@ async function loadLabs(nextPage = 1, key = appliedKey.value, { paging = false, 
   }
 }
 
-onMounted(() => loadLabs())
-onBeforeUnmount(() => request?.abort())
+onMounted(() => {
+  loadLabs()
+  checkLabManagementPermission()
+})
+onBeforeUnmount(() => {
+  request?.abort()
+  roleRequest.abort()
+  deleteRequest?.abort()
+})
 </script>
 
 <template>
-  <section class="labs-page" aria-labelledby="labs-directory-title" :aria-busy="loading">
+  <section class="labs-page" aria-labelledby="labs-directory-title" :aria-busy="loading || deletingLabs">
     <div class="labs-date-bar" @selectstart.prevent>
-      <label class="labs-date-label" for="labs-reservation-date">预约时间</label>
-      <el-date-picker
-        :key="calendarVersion"
-        ref="calendarRef"
-        id="labs-reservation-date"
-        class="labs-date-picker"
-        :model-value="selectedDate"
-        type="date"
-        format="YYYY 年 MM 月 DD 日"
-        value-format="YYYY-MM-DD"
-        popper-class="labs-date-popper"
-        placement="bottom-end"
-        :disabled-date="disableDate"
-        :editable="false"
-        :clearable="false"
-        @update:model-value="selectDate"
-        @visible-change="onCalendarVisibility"
-      >
-        <template #sidebar="{ class: sidebarClass }">
-          <div :class="sidebarClass">
-            <button
-              type="button"
-              class="labs-calendar-today"
-              aria-label="回到今天"
-              title="回到今天"
-              @click="goToToday"
-            >
-              <el-icon aria-hidden="true"><Aim /></el-icon>
-            </button>
-          </div>
-        </template>
-      </el-date-picker>
+      <div class="labs-date-controls">
+        <label class="labs-date-label" for="labs-reservation-date">预约时间</label>
+        <el-date-picker
+          :key="calendarVersion"
+          ref="calendarRef"
+          id="labs-reservation-date"
+          class="labs-date-picker"
+          :model-value="selectedDate"
+          type="date"
+          format="YYYY 年 MM 月 DD 日"
+          value-format="YYYY-MM-DD"
+          popper-class="labs-date-popper"
+          placement="bottom-end"
+          :disabled-date="disableDate"
+          :disabled="deleteMode || deletingLabs"
+          :editable="false"
+          :clearable="false"
+          @update:model-value="selectDate"
+          @visible-change="onCalendarVisibility"
+        >
+          <template #sidebar="{ class: sidebarClass }">
+            <div :class="sidebarClass">
+              <button
+                type="button"
+                class="labs-calendar-today"
+                aria-label="回到今天"
+                title="回到今天"
+                @click="goToToday"
+              >
+                <el-icon aria-hidden="true"><Aim /></el-icon>
+              </button>
+            </div>
+          </template>
+        </el-date-picker>
+      </div>
     </div>
     <div class="labs-toolbar">
       <h1 id="labs-directory-title">实验室列表</h1>
       <form class="labs-search" role="search" aria-label="搜索实验室" @submit.prevent="searchLabs">
-        <el-input v-model="searchKey" aria-label="实验室名称" placeholder="输入实验室名称" :disabled="loading">
+        <el-input v-model="searchKey" aria-label="实验室名称" placeholder="输入实验室名称" :disabled="loading || deleteMode || deletingLabs">
           <template #prefix><img :src="searchIcon" width="18" height="18" alt="" /></template>
         </el-input>
-        <el-button type="primary" native-type="submit" :disabled="loading">搜索</el-button>
-        <el-button v-if="searchKey || appliedKey" native-type="button" :disabled="loading" @click="resetSearch">重置</el-button>
+        <el-button type="primary" native-type="submit" :disabled="loading || deleteMode || deletingLabs">搜索</el-button>
+        <el-button v-if="searchKey || appliedKey" native-type="button" :disabled="loading || deleteMode || deletingLabs" @click="resetSearch">重置</el-button>
       </form>
     </div>
 
@@ -241,12 +367,13 @@ onBeforeUnmount(() => request?.abort())
         <h2>{{ appliedKey ? '未找到符合条件的实验室' : '暂无实验室' }}</h2>
         <p v-if="appliedKey">试试输入更短的名称，或查看全部实验室。</p>
       </div>
-      <el-button v-if="appliedKey" @click="resetSearch">查看全部</el-button>
+      <el-button v-if="appliedKey" :disabled="deleteMode || deletingLabs" @click="resetSearch">查看全部</el-button>
     </div>
 
     <div v-if="labs.length" class="lab-table-scroll" role="region" aria-label="实验室表格滚动区域" tabindex="0">
-      <table class="lab-table" aria-labelledby="labs-directory-title">
+      <table class="lab-table" :class="{ 'lab-table-selecting': deleteMode }" aria-labelledby="labs-directory-title">
         <colgroup>
+          <col v-if="deleteMode" class="lab-col-select" />
           <col class="lab-col-name" />
           <col class="lab-col-poster" />
           <col class="lab-col-description" />
@@ -257,6 +384,7 @@ onBeforeUnmount(() => request?.abort())
         </colgroup>
         <thead>
           <tr>
+            <th v-if="deleteMode" scope="col" class="lab-select-cell">选择</th>
             <th scope="col">实验室</th>
             <th scope="col" class="lab-poster-cell">海报</th>
             <th scope="col">介绍</th>
@@ -271,22 +399,45 @@ onBeforeUnmount(() => request?.abort())
         <tbody>
           <tr
             v-for="({ lab, schedule }, index) in displayedLabs"
-            :key="`${page}-${index}`"
+            :key="lab.id ?? `${page}-${index}`"
+            :data-lab-id="lab.id"
             :class="`lab-row--${schedule.tone}`"
           >
+            <td v-if="deleteMode" class="lab-select-cell">
+              <el-checkbox
+                :aria-label="`选择实验室 ${lab.labName}`"
+                :model-value="selectedLabIds.has(lab.id)"
+                :disabled="loading || deletingLabs || !isDeletableLabId(lab.id)"
+                @change="selectLabForDeletion(lab.id, $event)"
+              />
+            </td>
             <th scope="row">
               <div class="lab-name">{{ lab.labName }}</div>
             </th>
             <td class="lab-poster-cell">
-              <img
-                class="lab-poster"
-                :src="lab.poster?.trim() || defaultLabPoster"
-                :alt="lab.poster?.trim() ? `${lab.labName}的海报` : '默认海报'"
-                width="64"
-                height="45"
-                loading="lazy"
-                @error="showDefaultPoster"
-              />
+              <div class="lab-poster-thumb">
+                <img
+                  :key="posterUrl(lab)"
+                  class="lab-poster"
+                  :src="posterUrl(lab) || defaultLabPoster"
+                  :alt="posterUrl(lab) ? `${lab.labName}的海报` : '默认海报'"
+                  width="64"
+                  height="45"
+                  loading="lazy"
+                  @load="updatePosterState(lab, 'ready')"
+                  @error="updatePosterState(lab, 'failed')"
+                />
+                <button
+                  v-if="posterStates.get(lab) === 'ready'"
+                  type="button"
+                  class="lab-poster-zoom"
+                  :aria-label="`放大${lab.labName}的海报`"
+                  title="放大海报"
+                  @click="posterPreviewUrl = posterUrl(lab)"
+                >
+                  <el-icon aria-hidden="true"><ZoomIn /></el-icon>
+                </button>
+              </div>
             </td>
             <td>
               <el-tooltip
@@ -335,17 +486,47 @@ onBeforeUnmount(() => request?.abort())
       </table>
     </div>
 
-    <div v-if="labs.length" class="labs-footer">
-      <nav class="labs-pagination" aria-label="实验室列表分页">
-        <el-button :disabled="page === 1" :aria-disabled="loading || page === 1" @click="turnPage(-1)">
+    <div v-if="canManageLabs || labs.length" class="labs-footer">
+      <div v-if="canManageLabs" class="labs-management-actions">
+        <template v-if="deleteMode">
+          <span class="labs-selection-count" role="status">已选 {{ selectedLabIds.size }} 间</span>
+          <el-button :disabled="deletingLabs" @click="exitDeleteMode">取消</el-button>
+          <el-button type="danger" :loading="deletingLabs" :disabled="loading || !selectedLabIds.size" @click="deleteSelectedLabs">
+            确定
+          </el-button>
+        </template>
+        <template v-else>
+          <el-button type="primary" plain :icon="Plus" :disabled="deletingLabs" @click="addLabOpen = true">
+            添加实验室
+          </el-button>
+          <el-button type="danger" plain :icon="Delete" :disabled="loading || deletingLabs || !hasDeletableLabs" @click="enterDeleteMode">
+            删除实验室
+          </el-button>
+        </template>
+      </div>
+      <nav v-if="labs.length" class="labs-pagination" aria-label="实验室列表分页">
+        <el-button :disabled="page === 1 || deletingLabs" :aria-disabled="loading || page === 1 || deletingLabs" @click="turnPage(-1)">
           <img :src="previousIcon" width="16" height="16" alt="" />上一页
         </el-button>
         <span class="labs-page-number" aria-current="page">第 {{ page }} 页</span>
-        <el-button :aria-disabled="loading" @click="turnPage(1)">
+        <el-button :disabled="deletingLabs" :aria-disabled="loading || deletingLabs" @click="turnPage(1)">
           下一页<img :src="nextIcon" width="16" height="16" alt="" />
         </el-button>
       </nav>
     </div>
+    <el-image-viewer
+      v-if="posterPreviewUrl"
+      :url-list="[posterPreviewUrl]"
+      teleported
+      hide-on-click-modal
+      @close="posterPreviewUrl = ''"
+    />
+    <LabAddDialog
+      v-if="canManageLabs"
+      v-model="addLabOpen"
+      @added="refreshLabsAfterAdd"
+      @forbidden="canManageLabs = false"
+    />
   </section>
 </template>
 
@@ -373,11 +554,13 @@ onBeforeUnmount(() => request?.abort())
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 0 8px;
+  gap: 6px 12px;
   margin-bottom: 12px;
 }
+.labs-date-controls { display: flex; align-items: center; gap: 8px; max-width: 100%; }
 .labs-date-label {
   display: inline-flex;
+  flex: none;
   align-items: center;
   height: var(--labs-date-height);
   color: var(--lab-muted);
@@ -543,6 +726,9 @@ onBeforeUnmount(() => request?.abort())
 .lab-col-capacity { width: 10%; }
 .lab-col-schedule { width: 17%; }
 .lab-col-status { width: 110px; }
+.lab-col-select { width: 52px; }
+.lab-table-selecting { min-width: 932px; }
+.lab-table .lab-select-cell { padding-inline: 4px; text-align: center; }
 .lab-table :is(th, td) { padding: 12px clamp(10px, 1.5cqi, 18px); text-align: start; vertical-align: middle; }
 .lab-table thead th { background: #edf5ef; color: var(--lab-green); font-weight: 700; }
 .lab-table tbody :is(th, td) { border-top: 1px solid var(--lab-line); }
@@ -571,15 +757,41 @@ onBeforeUnmount(() => request?.abort())
   border-radius: 12px;
   background: var(--lab-wash);
 }
+.lab-poster-thumb { position: relative; width: 64px; margin-inline: auto; }
 .lab-poster {
   display: block;
   width: 64px;
   height: 45px;
-  margin-inline: auto;
   border: 1px solid #d6e7da;
   border-radius: 8px;
   background: var(--lab-wash);
   object-fit: cover;
+}
+.lab-poster-zoom {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: #163d2eea;
+  color: #fff;
+  font-size: 15px;
+  opacity: 0;
+  pointer-events: none;
+  cursor: zoom-in;
+  transition: opacity 140ms ease;
+}
+.lab-poster-thumb:hover .lab-poster-zoom, .lab-poster-zoom:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .lab-poster-zoom { opacity: 1; pointer-events: auto; }
 }
 .lab-name {
   color: var(--lab-ink);
@@ -673,7 +885,10 @@ onBeforeUnmount(() => request?.abort())
 .labs-empty { flex-direction: column; gap: 10px; padding-block: 24px; text-align: center; }
 .labs-empty h2 { margin: 0; color: var(--lab-ink); font-size: 16px; }
 .labs-empty p { margin: 6px 0 0; }
-.labs-footer { display: flex; justify-content: flex-end; padding-top: 16px; }
+.labs-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; padding-top: 16px; }
+.labs-management-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.labs-management-actions :deep(.el-button) { margin: 0; height: 36px; padding-inline: 12px; border-radius: 8px; }
+.labs-selection-count { color: var(--lab-muted); font-size: 13px; }
 .labs-pagination {
   display: flex;
   flex-wrap: wrap;

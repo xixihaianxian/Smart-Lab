@@ -4,6 +4,7 @@ from datetime import time,date
 
 # 实验室的基本信息
 class LabResponse(BaseModel):
+    id:int=Field(serialization_alias="id",validation_alias="id")
     lab_name:str=Field(serialization_alias="labName",validation_alias="labName")
     location:str=Field(serialization_alias="location",validation_alias="location")
     capacity:int=Field(serialization_alias="capacity",validation_alias="capacity")
@@ -67,4 +68,12 @@ class LabAddRequest(BaseModel):
     model_config = ConfigDict(
         from_attributes=True,
         populate_by_name=True,
+    )
+
+# 实验室删除请求
+class LabDeleteRequest(BaseModel):
+    id:List[int]=Field(serialization_alias="id",validation_alias="id")
+    model_config = ConfigDict(
+        populate_by_name=True,
+        from_attributes=True
     )

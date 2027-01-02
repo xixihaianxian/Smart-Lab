@@ -1,12 +1,14 @@
-from fastapi import APIRouter,Depends,status,UploadFile,File
+from fastapi import APIRouter,Depends,status,UploadFile,File,Form
 from fastapi.exceptions import HTTPException
-from typing import Optional,Any
+from typing import Optional,Any,Annotated
 from utils import tools,database_connection,token_validation
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.engine import Row
 from crud import laboratory
 from schemas import lab as laboratory_schema
 from entity import labs
+from pathlib import Path
+from pydantic import Json
 
 router=APIRouter(prefix="/api/lab",tags=["lab"])
 
@@ -67,9 +69,34 @@ async def lab_display(
 # 添加实验室接口
 @router.post(path="/add")
 async def lab_add(
-        request:laboratory_schema.LabAddRequest,
+        request:Annotated[Json[laboratory_schema.LabAddRequest],Form()],
         poster:Optional[UploadFile]=File(default=None),
         user:Row[Any]=Depends(token_validation.identity_validation),
         database:AsyncSession=Depends(database_connection.get_db),
 ):
-    pass
+    response=await laboratory.add_lab(request=request,database=database,poster=poster)
+    return tools.serialization_response(
+        status=status.HTTP_200_OK,
+        message="success",
+        data=response
+    )
+
+@router.post(path="/delete")
+async def lab_delete(
+        request:laboratory_schema.LabDeleteRequest,
+        database:AsyncSession=Depends(database_connection.get_db),
+        user:Row[Any]=Depends(token_validation.identity_validation),
+):
+    if len(request.id)==0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No choice"
+        )
+    response=await laboratory.delete_lab(ids=request.id,database=database)
+    return tools.serialization_response(
+        status=status.HTTP_200_OK,
+        message="success",
+        data={
+            "count":response
+        }
+    )

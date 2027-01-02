@@ -12,6 +12,7 @@ import base64
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import shutil
 from pathlib import Path
+from cryptography.fernet import Fernet
 
 load_dotenv()
 
@@ -197,3 +198,22 @@ def status_judgment(
     if current_time > close_time:
         return "closed"
     return default_status
+
+# 加密地址
+def encryption_location(location:str):
+    key=os.environ["LOCATION_KEY"].encode("utf-8")
+    cipher = Fernet(key)
+    encrypted = cipher.encrypt(location.encode("utf-8")).decode("utf-8")
+    return encrypted
+
+# 解密地址
+def decoding_location(encrypted:str):
+    key=os.environ["LOCATION_KEY"].encode("utf-8")
+    cipher = Fernet(key)
+    decrypted = cipher.decrypt(encrypted).decode("utf-8")
+    return decrypted
+
+# 判断目录是否没空
+def is_dir_empty(path: str) -> bool:
+    with os.scandir(path) as it:
+        return next(it, None) is None
