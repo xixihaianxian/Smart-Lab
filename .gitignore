@@ -3,3 +3,4 @@ backend/config/*
 backend/script/*
 backend/logs/*
 backend/static/upload/*
+/node_modules/
